@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MoL-Hybrid-3：读题想透，写字翻倍 | inkling-mol-hybrid</title>
-<meta name="description" content="不改权重、零训练：在循环 Transformer 读题结束后移植最深一轮的缓存状态，让后续解码速度翻倍、缓存槽位减半，同时完整保留深循环的推理质量。">
+<title>MoL-Hybrid-3：循环模型的深读题与浅解码 | inkling-mol-hybrid</title>
+<meta name="description" content="不改权重、不重训，通过移植深层缓存状态，让 Inkling-2-Mini 在三轮 prefill 之后用一轮完成解码。">
 <meta name="theme-color" content="#FFFFFF">
 <style>
 :root {
@@ -17,7 +17,6 @@
   --rule: #DADCE0;
   --rule-2: #E8EAED;
   --accent: #1A73E8;
-  --accent-hover: #1967D2;
   --link-line: rgba(26, 115, 232, 0.35);
   --mint: #D3E3FD;
   --mint-2: #C2D7FB;
@@ -27,8 +26,6 @@
   --amber: #E77500;
   --amber-bg: #FDF6EE;
   --amber-pill: #FBE3CC;
-  --green: #188038;
-  --green-bg: #E6F4EA;
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
   --gutter: clamp(20px, 4vw, 56px);
@@ -42,7 +39,7 @@ body {
   background: var(--paper);
   color: var(--ink);
   font-size: 16px;
-  line-height: 1.7;
+  line-height: 1.65;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -54,7 +51,7 @@ html[data-lang="zh"] [data-i18n="en"] { display: none !important; }
 html[data-lang="en"] [data-i18n="zh"] { display: none !important; }
 
 .ar-page {
-  max-width: calc(740px + 2 * var(--gutter));
+  max-width: calc(760px + 2 * var(--gutter));
   margin: 0 auto;
   padding: 0 var(--gutter) 96px;
 }
@@ -63,28 +60,22 @@ html[data-lang="en"] [data-i18n="zh"] { display: none !important; }
   font-size: 14px;
   font-weight: 600;
   color: var(--ink-3);
-  margin: 36px 0 30px;
+  margin: 40px 0 34px;
   display: flex;
   align-items: center;
   gap: 8px;
 }
 .ar-crumb b { font-weight: 600; color: var(--ink-2); }
 .ar-crumb a:hover { color: var(--accent); }
-.ar-crumb .crumb-right {
-  margin-left: auto;
-  color: var(--ink-2);
-  border-bottom: 1px solid transparent;
-  transition: color 0.15s, border-color 0.15s;
-}
-.ar-crumb .crumb-right:hover { color: var(--accent); border-bottom-color: var(--accent); }
+.ar-crumb .crumb-right { margin-left: auto; color: var(--ink-2); }
 
 .ar-eyebrow {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   font-size: 14px;
   font-weight: 600;
-  color: var(--ink-3);
+  color: var(--ink-2);
   margin-bottom: 18px;
   font-variant-numeric: tabular-nums;
 }
@@ -98,7 +89,7 @@ html[data-lang="en"] [data-i18n="zh"] { display: none !important; }
 }
 .ar-lang button {
   font-family: var(--font-sans);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   padding: 5px 12px;
   border: 0;
@@ -106,91 +97,64 @@ html[data-lang="en"] [data-i18n="zh"] { display: none !important; }
   background: transparent;
   color: var(--ink-2);
   cursor: pointer;
-  transition: background 0.15s, color 0.15s;
 }
 .ar-lang button[aria-pressed="true"] { background: var(--mint); color: var(--mint-ink); }
 .ar-lang button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .ar-head h1 {
-  font-weight: 700;
-  font-size: clamp(30px, 4.4vw, 44px);
-  line-height: 1.16;
-  letter-spacing: -0.02em;
+  font-weight: 600;
+  font-size: clamp(32px, 4.5vw, 44px);
+  line-height: 1.14;
+  letter-spacing: -0.015em;
   margin: 0;
   text-wrap: balance;
 }
 .ar-head h1 .en-sub {
   display: block;
-  font-size: 0.47em;
+  font-size: 0.48em;
   font-weight: 500;
-  line-height: 1.38;
+  line-height: 1.35;
   color: var(--ink-3);
-  margin-top: 10px;
-  letter-spacing: -0.005em;
+  margin-top: 8px;
+  letter-spacing: 0;
 }
 .ar-standfirst {
-  font-size: 19px;
-  line-height: 1.55;
+  font-size: 20px;
+  line-height: 1.4;
   color: var(--ink-2);
   margin: 18px 0 0;
 }
 .ar-authors {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 11px;
   margin: 26px 0 0;
   font-size: 15px;
   font-weight: 500;
-  color: var(--ink-2);
+  color: var(--ink);
 }
 .ar-av {
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: var(--tint);
-  color: var(--tint-ink);
+  background: var(--paper-3);
+  color: var(--ink-2);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-weight: 700;
+  font-weight: 600;
   font-size: 14px;
   flex: none;
 }
-.ar-authors a { border-bottom: 1px solid var(--link-line); color: var(--ink); }
+.ar-authors a { border-bottom: 1px solid var(--link-line); }
 .ar-authors a:hover { color: var(--accent); border-bottom-color: var(--accent); }
-
-.kpi-strip {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-  margin: 28px 0 0;
-  padding: 18px 0;
-  border-top: 1px solid var(--rule-2);
-  border-bottom: 1px solid var(--rule-2);
-}
-.kpi-val {
-  font-size: clamp(22px, 3vw, 28px);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.15;
-}
-.kpi-val.blue { color: var(--accent); }
-.kpi-lbl {
-  font-size: 13px;
-  color: var(--ink-3);
-  margin-top: 5px;
-  line-height: 1.4;
-}
 
 .ar-toc {
   position: sticky;
   top: 0;
   z-index: 20;
-  background: rgba(255, 255, 255, 0.96);
-  backdrop-filter: blur(6px);
-  margin: 22px 0 0;
+  background: var(--paper);
+  margin: 28px 0 0;
   border-bottom: 1px solid var(--rule);
 }
 .ar-toc ol {
@@ -199,7 +163,7 @@ html[data-lang="en"] [data-i18n="zh"] { display: none !important; }
   margin: 0;
   display: flex;
   flex-wrap: nowrap;
-  gap: 26px;
+  gap: 24px;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -208,40 +172,39 @@ html[data-lang="en"] [data-i18n="zh"] { display: none !important; }
 .ar-toc a {
   display: block;
   white-space: nowrap;
-  padding: 13px 0 11px;
+  padding: 14px 0 11px;
   border-bottom: 2px solid transparent;
-  font-size: 14.5px;
-  font-weight: 500;
-  color: var(--ink-3);
+  font-size: 15px;
+  color: var(--ink-2);
   transition: color 0.15s, border-color 0.15s;
 }
 .ar-toc a:hover { color: var(--ink); }
-.ar-toc a.active { color: var(--ink); font-weight: 600; border-bottom-color: var(--accent); }
+.ar-toc a.active { color: var(--ink); border-bottom-color: var(--accent); }
 
-.ar-main { padding-top: 14px; }
+.ar-main { padding-top: 8px; }
 .ar-main h2 {
-  font-weight: 700;
-  font-size: clamp(22px, 2.5vw, 27px);
-  letter-spacing: -0.015em;
-  line-height: 1.28;
-  margin: clamp(46px, 7vw, 68px) 0 16px;
+  font-weight: 600;
+  font-size: clamp(24px, 2.4vw, 29px);
+  letter-spacing: -0.01em;
+  line-height: 1.24;
+  margin: clamp(52px, 8vw, 80px) 0 16px;
   scroll-margin-top: 64px;
-  color: var(--ink);
+  text-wrap: balance;
 }
 .ar-main h3 {
   font-weight: 600;
-  font-size: 18.5px;
-  line-height: 1.35;
-  margin: 34px 0 10px;
-  color: var(--ink);
+  font-size: 20px;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  margin: 34px 0 12px;
 }
 .ar-main p {
-  font-size: 16.5px;
-  line-height: 1.82;
+  font-size: 17px;
+  line-height: 1.72;
   color: var(--ink-2);
-  margin: 0 0 18px;
+  margin: 0 0 20px;
 }
-html[data-lang="en"] .ar-main p { line-height: 1.7; }
+html[data-lang="en"] .ar-main p { line-height: 1.65; }
 .ar-main a {
   color: var(--ink);
   border-bottom: 1px solid var(--link-line);
@@ -256,7 +219,6 @@ html[data-lang="en"] .ar-main p { line-height: 1.7; }
   background: var(--paper-3);
   border-radius: 4px;
   padding: 1px 5px;
-  color: var(--ink);
 }
 .ar-main pre {
   background: var(--paper-2);
@@ -267,49 +229,36 @@ html[data-lang="en"] .ar-main p { line-height: 1.7; }
   overflow-x: auto;
   font-family: var(--font-mono);
   font-size: 13.5px;
-  line-height: 1.62;
+  line-height: 1.6;
   color: var(--ink-2);
 }
 .ar-main pre code { background: none; padding: 0; font-size: inherit; }
 
-.tok-good {
-  background: var(--green-bg);
-  color: var(--green);
+.tok-pick {
+  background: var(--amber-pill);
+  color: var(--ink);
+  border-bottom: 2px solid var(--amber);
   border-radius: 3px;
-  padding: 1px 5px;
+  padding: 0 4px;
   font-weight: 600;
-}
-.tok-muted {
-  color: var(--ink-3);
-  text-decoration: line-through;
 }
 
 .viz {
-  margin: 28px 0 32px;
-  border: 1px solid var(--rule-2);
-  border-radius: 10px;
-  background: var(--paper);
-  padding: 18px 20px 16px;
+  margin: 26px 0 30px;
 }
-.viz-head {
+.viz-bar {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 14px;
+  gap: 10px;
+  margin-bottom: 10px;
 }
-.viz-title {
-  font-size: 15.5px;
-  font-weight: 700;
+.viz-h {
+  font-size: 16px;
+  font-weight: 600;
   color: var(--ink);
   margin: 0;
-  line-height: 1.3;
-}
-.viz-sub {
-  font-size: 13px;
-  color: var(--ink-3);
-  margin: 3px 0 0;
 }
 .seg-ctrl {
   display: inline-flex;
@@ -328,7 +277,6 @@ html[data-lang="en"] .ar-main p { line-height: 1.7; }
   background: transparent;
   color: var(--ink-2);
   cursor: pointer;
-  transition: background 0.15s, color 0.15s;
 }
 .seg-ctrl button[aria-pressed="true"],
 .seg-ctrl button[aria-selected="true"] {
@@ -337,42 +285,32 @@ html[data-lang="en"] .ar-main p { line-height: 1.7; }
 }
 .seg-ctrl button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-.svg-frame {
+.fig-box {
   width: 100%;
-  background: var(--paper-2);
+  background: var(--paper);
   border: 1px solid var(--rule-2);
   border-radius: 8px;
-  padding: 14px;
+  padding: 16px;
 }
-.svg-frame svg { width: 100%; height: auto; }
+.fig-box svg { width: 100%; height: auto; }
 
-.viz-cap {
-  font-size: 13.5px;
-  line-height: 1.6;
+.viz figcaption {
+  margin-top: 10px;
+  font-size: 14px;
+  line-height: 1.55;
   color: var(--ink-3);
-  margin: 12px 0 0;
-  padding-top: 10px;
-  border-top: 1px solid var(--rule-2);
 }
 
 .traj-box {
-  margin: 24px 0 28px;
+  margin: 24px 0 26px;
   border: 1px solid var(--rule-2);
   border-radius: 8px;
   background: var(--paper-2);
   overflow: hidden;
 }
-.traj-head {
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--rule-2);
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--ink-2);
-  background: var(--paper-3);
-}
 .traj-row {
   display: grid;
-  grid-template-columns: 112px minmax(0, 1fr);
+  grid-template-columns: 110px minmax(0, 1fr);
   gap: 14px;
   padding: 11px 16px;
   border-bottom: 1px solid var(--rule-2);
@@ -382,25 +320,28 @@ html[data-lang="en"] .ar-main p { line-height: 1.7; }
 .traj-tag {
   font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--ink-3);
 }
 .traj-val {
   font-family: var(--font-mono);
-  font-size: 13.2px;
-  line-height: 1.65;
+  font-size: 13px;
+  line-height: 1.55;
   color: var(--ink);
+  word-break: break-word;
 }
 
-.ar-table-wrap { margin: 26px 0 30px; overflow-x: auto; }
+.ar-table-wrap { margin: 28px 0 32px; overflow-x: auto; }
 .ar-table-wrap h4 {
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 600;
-  margin: 0 0 4px;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  margin: 0 0 6px;
   color: var(--ink);
 }
-.ar-table-wrap .dek { font-size: 14px; color: var(--ink-3); margin: 0 0 12px; }
+.ar-table-wrap .dek { font-size: 14.5px; line-height: 1.45; color: var(--ink-3); margin: 0 0 12px; }
 .ar-table-wrap table {
   width: 100%;
   border-collapse: collapse;
@@ -413,28 +354,29 @@ html[data-lang="en"] .ar-main p { line-height: 1.7; }
   color: var(--ink-2);
   text-align: left;
   padding: 9px 12px 9px 0;
-  border-bottom: 1.5px solid var(--ink-2);
+  border-bottom: 1px solid var(--ink-2);
   white-space: nowrap;
 }
 .ar-table-wrap td {
-  padding: 9px 12px 9px 0;
+  padding: 8px 12px 8px 0;
   border-bottom: 1px solid var(--rule-2);
   color: var(--ink-2);
 }
 .ar-table-wrap th.n, .ar-table-wrap td.n { text-align: right; padding-right: 0; padding-left: 12px; }
 .ar-table-wrap tr.hl td { color: var(--ink); font-weight: 600; background: var(--amber-bg); }
+.ar-table-wrap .tcap { font-size: 13.5px; line-height: 1.5; color: var(--ink-3); margin: 10px 0 0; }
 
 .arch-hybrid-only { display: block; }
 .arch-fixed-only { display: none; }
 svg[data-mode="fixed"] .arch-hybrid-only { display: none; }
 svg[data-mode="fixed"] .arch-fixed-only { display: block; }
 
-.refs { padding-left: 20px; font-size: 15px; line-height: 1.7; color: var(--ink-2); }
-.refs li { margin-bottom: 6px; }
+.refs { padding-left: 20px; font-size: 15.5px; line-height: 1.68; color: var(--ink-2); }
+.refs li { margin-bottom: 8px; }
 
 .ar-foot {
   margin-top: 64px;
-  padding-top: 22px;
+  padding-top: 20px;
   border-top: 1px solid var(--rule);
   display: flex;
   flex-wrap: wrap;
@@ -447,127 +389,115 @@ svg[data-mode="fixed"] .arch-fixed-only { display: block; }
 .ar-foot a { color: var(--ink-2); border-bottom: 1px solid var(--rule); }
 .ar-foot a:hover { color: var(--accent); border-bottom-color: var(--accent); }
 
-@media (max-width: 640px) {
-  .kpi-strip { grid-template-columns: 1fr; gap: 12px; }
+@media (max-width: 600px) {
+  .ar-crumb { margin: 24px 0 28px; }
+  .ar-head h1 { font-size: 32px; }
+  .ar-standfirst { font-size: 18px; }
+  .ar-main p { font-size: 16px; }
   .traj-row { grid-template-columns: 1fr; gap: 4px; }
-  .viz { padding: 14px; }
-  .ar-crumb { margin: 22px 0 24px; }
+  .fig-box { padding: 12px; }
 }
 </style>
 </head>
 <body id="top">
 <main class="ar-page">
 
-  <header class="ar-head">
+  <div class="ar-head">
     <div class="ar-crumb">
       <b><a href="https://github.com/callmejie6/inkling-mol-hybrid">inkling-mol-hybrid</a></b>
       <span>›</span>
-      <span data-i18n="zh">技术博客</span>
+      <span data-i18n="zh">博客</span>
       <span data-i18n="en">Blog</span>
       <a class="crumb-right" href="https://github.com/callmejie6/inkling-mol-hybrid" target="_blank" rel="noopener">GitHub ↗</a>
     </div>
 
     <div class="ar-eyebrow">
       <span>Dec 2026</span>
-      <span>·</span>
-      <span>Inkling-2-Mini</span>
-      <div class="ar-lang" role="group" aria-label="Language switch">
+      <div class="ar-lang" role="group" aria-label="Language">
         <button type="button" data-set-lang="zh" aria-pressed="true">中文</button>
         <button type="button" data-set-lang="en" aria-pressed="false">EN</button>
       </div>
     </div>
 
     <h1>
-      <span data-i18n="zh">MoL-Hybrid-3：读题想透，写字翻倍<span class="en-sub">Think Deep on Prefill, Decode Twice as Fast in Looped Transformers</span></span>
-      <span data-i18n="en">MoL-Hybrid-3: Think Deep on Prefill, Decode Twice as Fast</span>
+      <span data-i18n="zh">MoL-Hybrid-3：循环模型的深读题与浅解码<span class="en-sub">MoL-Hybrid-3: Deep prefill and shallow decode for Inkling-2-Mini</span></span>
+      <span data-i18n="en">MoL-Hybrid-3: Deep prefill and shallow decode for Inkling-2-Mini</span>
     </h1>
 
-    <p class="ar-standfirst" data-i18n="zh">把循环 Transformer 读题时的深层思考和写答案时的逐字生成拆开：不重新训练，也不动原模型权重，只靠一次精准的缓存换芯，就能把解码速度提到 2.19×、缓存槽位砍掉一半，同时保住多轮思考带来的推理质量。</p>
-    <p class="ar-standfirst" data-i18n="en">Separating deep prompt prefill from lightweight token decoding in a pretrained looped Transformer: without retraining or modifying any weights, a single cache transplant delivers 2.19× faster decoding and half the cache slots while keeping deep-loop quality intact.</p>
+    <p class="ar-standfirst" data-i18n="zh">本文记录一种不改权重的缓存移植方法，让循环模型 Inkling-2-Mini 在三轮 prefill 之后，用一轮完成解码。</p>
+    <p class="ar-standfirst" data-i18n="en">A zero-training cache transplant that lets Inkling-2-Mini prefill in three loop passes and decode in one.</p>
 
     <div class="ar-authors">
       <span class="av" aria-hidden="true">C</span>
-      <span data-i18n="zh">作者 <a href="https://github.com/callmejie6">callmejie6</a> · 开源实现见 <a href="https://github.com/callmejie6/inkling-mol-hybrid">inkling-mol-hybrid</a></span>
-      <span data-i18n="en">By <a href="https://github.com/callmejie6">callmejie6</a> · Code at <a href="https://github.com/callmejie6/inkling-mol-hybrid">inkling-mol-hybrid</a></span>
+      <span data-i18n="zh">作者 <a href="https://github.com/callmejie6">callmejie6</a></span>
+      <span data-i18n="en">By <a href="https://github.com/callmejie6">callmejie6</a></span>
     </div>
+  </div>
 
-    <div class="kpi-strip">
-      <div class="kpi-item">
-        <div class="kpi-val blue">2.19×</div>
-        <div class="kpi-lbl" data-i18n="zh">长输出纯解码提速（端到端 ~1.89×）</div>
-        <div class="kpi-lbl" data-i18n="en">Long-output decode speedup (~1.89× E2E)</div>
-      </div>
-      <div class="kpi-item">
-        <div class="kpi-val">48L → 24L</div>
-        <div class="kpi-lbl" data-i18n="zh">持久缓存槽位直接减半</div>
-        <div class="kpi-lbl" data-i18n="en">Persistent cache slots cut in half</div>
-      </div>
-      <div class="kpi-item">
-        <div class="kpi-val">0.000</div>
-        <div class="kpi-lbl" data-i18n="zh">首 Token 与原生 3 轮最大 Logit 差</div>
-        <div class="kpi-lbl" data-i18n="en">Max first-token logit diff vs. Fixed-3</div>
-      </div>
-    </div>
-  </header>
-
-  <nav class="ar-toc" aria-label="Contents">
+  <aside class="ar-toc" aria-label="Contents">
     <ol>
-      <li><a href="#origin" class="active"><span data-i18n="zh">起因</span><span data-i18n="en">Motivation</span></a></li>
-      <li><a href="#method"><span data-i18n="zh">我们做了什么</span><span data-i18n="en">What we built</span></a></li>
-      <li><a href="#results"><span data-i18n="zh">得到的结果</span><span data-i18n="en">Results</span></a></li>
-      <li><a href="#usage"><span data-i18n="zh">拿来即用</span><span data-i18n="en">Quick start</span></a></li>
+      <li><a href="#problem" class="active"><span data-i18n="zh">解码每步都在重跑三轮</span><span data-i18n="en">Decode repeats all three passes</span></a></li>
+      <li><a href="#cache"><span data-i18n="zh">直接切一轮会读到浅缓存</span><span data-i18n="en">Naive pass-1 decode reads shallow memory</span></a></li>
+      <li><a href="#transplant"><span data-i18n="zh">把 Pass 3 缓存移进 Pass 1</span><span data-i18n="en">Transplanting Pass 3 into Pass 1</span></a></li>
+      <li><a href="#cot"><span data-i18n="zh">长输出提速 2.19×，命中率持平</span><span data-i18n="en">2.19× faster long decode</span></a></li>
+      <li><a href="#qa"><span data-i18n="zh">TriviaQA 和 HotpotQA 上的表现</span><span data-i18n="en">TriviaQA and HotpotQA</span></a></li>
+      <li><a href="#recipe"><span data-i18n="zh">完整 recipe</span><span data-i18n="en">The recipe</span></a></li>
     </ol>
-  </nav>
+  </aside>
 
-  <article class="ar-main">
+  <div class="ar-main">
 
-    <h2 id="origin">
-      <span data-i18n="zh">起因：读一道题想三遍很值，但写每个字都要走满三遍吗？</span>
-      <span data-i18n="en">Motivation: Three passes to understand the prompt—do we need three for every output token?</span>
+    <h2 id="problem">
+      <span data-i18n="zh">解码每一步都在重跑三轮</span>
+      <span data-i18n="en">Decode repeats all three passes on every token</span>
     </h2>
 
-    <p data-i18n="zh">循环 Transformer 是一种很有意思的设计。以 Thinking Machines Lab 开源的 <strong>Inkling-2-Mini</strong>（<code>TML-d24-varloop-research</code>，26.4B MoE）为例，它只有 24 个物理层——6 层前置（<code>L0–L5</code>）、12 层循环体（<code>L6–L17</code>）和 6 层后置（<code>L18–L23</code>）——但推理时可以把中间那 12 层反复走上多轮。开到 3 轮时，有效深度变成 <code>6 + 12×3 + 6 = 48</code> 层，多步推理和知识回忆的能力都会明显上一个台阶。</p>
-    <p data-i18n="en">Looped Transformers take an appealing shortcut to depth. Thinking Machines Lab's <strong>Inkling-2-Mini</strong> (<code>TML-d24-varloop-research</code>, 26.4B MoE) has 24 physical layers—6 pre-loop (<code>L0–L5</code>), 12 looped (<code>L6–L17</code>), and 6 post-loop (<code>L18–L23</code>)—and iterates the middle 12 layers multiple times. At 3 passes, effective depth reaches <code>6 + 12×3 + 6 = 48</code> layers, yielding a real jump in reasoning quality.</p>
+    <p data-i18n="zh">Inkling-2-Mini（<code>thinkingmachines/TML-d24-varloop-research</code>，26.4B MoE）由 24 个物理层组成：6 层前置（<code>L0–L5</code>）、12 层循环体（<code>L6–L17</code>）和 6 层后置（<code>L18–L23</code>）。设成三轮循环时，一次前向经过 <code>6 + 12×3 + 6 = 48</code> 层。</p>
+    <p data-i18n="en">Inkling-2-Mini (<code>thinkingmachines/TML-d24-varloop-research</code>, 26.4B MoE) has 24 physical layers: 6 pre-loop (<code>L0–L5</code>), 12 looped (<code>L6–L17</code>), and 6 post-loop (<code>L18–L23</code>). At three passes, one forward traverses <code>6 + 12×3 + 6 = 48</code> layers.</p>
 
-    <p data-i18n="zh">不过，真跑起来很快就能感受到它的代价：在默认的 <code>Fixed-3</code> 模式下，模型不仅读题（Prefill）跑 3 轮，<strong>之后每往外吐 1 个新字（Decode），也要规规矩矩地再跑满 3 轮</strong>，同时在显存里维持整整 48 层缓存。细想一下，这其实有点反直觉——人做题也是读完题干在脑子里反复推演几遍，一旦思路通了，落笔写出答案的每个字并不需要每写一笔都从头再想三遍。</p>
-    <p data-i18n="en">In practice, though, the default <code>Fixed-3</code> schedule is rigid: it runs 3 passes during prompt prefill and then repeats all 3 passes—48 layers and 48 live cache slots—for <strong>every single decoded token</strong>. That feels wasteful. Once the prompt has been thoroughly digested during prefill, writing out the answer token by token rarely needs three full loops on every word.</p>
+    <p data-i18n="zh">默认推理里，prefill 和 decode 用的是同一个轮数。读完整道题跑三轮，之后每生成一个新 token 也要再跑三轮，显存里同时保留 48 层缓存。问题在于，输入的大部分语义整合在 prefill 时已经做完，后续逐字输出时并不一定需要每步都走 48 层。</p>
+    <p data-i18n="en">Default generation uses the same loop count for both prefill and decode: three passes on the prompt, and three passes—plus 48 live cache layers—for every output token. Yet most of the prompt integration happens during prefill.</p>
 
-    <p data-i18n="zh">正好读到 <strong>Mixture-of-Loops Transformer（MoLT）</strong>（<a href="#ref-molt">Zhu et al., 2026</a>），它提出把“深层构建前缀记忆”和“轻量读出答案”拆开。我们顺着这个念头往前迈了一步：<strong>能不能不从头训练、不动原模型任何权重，直接把这套“深读题 + 浅写字”的机制零训练落到现成的 <code>Inkling-2-Mini</code> 上？</strong></p>
-    <p data-i18n="en">Reading <strong>Mixture-of-Loops Transformer (MoLT)</strong> (<a href="#ref-molt">Zhu et al., 2026</a>), which separates deep memory construction from fast token readout, raised a natural question: <strong>could we bring that same deep-prefill / shallow-decode split directly to a pretrained <code>Inkling-2-Mini</code> checkpoint with zero retraining?</strong></p>
+    <p data-i18n="zh">Mixture-of-Loops Transformer（MoLT，<a href="#ref-molt">Zhu et al., 2026</a>）从训练阶段把前缀记忆构建和 token 读出拆开了。我们想看的是：不重新训练，也不动原模型权重，能不能把“三轮 prefill + 一轮 decode”直接做到现成的 Inkling-2-Mini 上。</p>
+    <p data-i18n="en">Mixture-of-Loops Transformer (MoLT, <a href="#ref-molt">Zhu et al., 2026</a>) decouples memory construction from readout during pretraining. We asked whether the same three-pass prefill and one-pass decode split works directly on the pretrained Inkling-2-Mini checkpoint with no training.</p>
 
-    <h2 id="method">
-      <span data-i18n="zh">接着我们做了什么：给缓存做一次“深层换芯”</span>
-      <span data-i18n="en">What we built: Deep-state cache transplantation</span>
+    <h2 id="cache">
+      <span data-i18n="zh">直接切到一轮解码，会读到浅层缓存</span>
+      <span data-i18n="en">Switching straight to pass 1 reads shallow memory</span>
     </h2>
 
-    <p data-i18n="zh">最直观的第一反应，是读完题以后直接把 <code>loop_num_passes</code> 从 3 改成 1。但翻开模型的缓存结构一看，就知道这样会丢掉最值钱的东西。</p>
-    <p data-i18n="en">The naive attempt is to run 3 passes on the prompt and simply set <code>loop_num_passes = 1</code> for decoding. Inspecting the model's cache shows why that falls short.</p>
+    <p data-i18n="zh">最简单的做法，是三轮 prefill 结束后直接把 <code>loop_num_passes</code> 改成 1。看一眼 <code>DynamicCache</code> 的排布，就能发现这样会出问题。</p>
+    <p data-i18n="en">The simplest attempt is to set <code>loop_num_passes = 1</code> right after prefill. Looking at <code>DynamicCache</code> explains why that loses quality.</p>
 
-    <p data-i18n="zh">3 轮 Prefill 结束后，模型的 <code>DynamicCache</code> 里一共排着 48 个缓存槽位：<code>[0:6]</code> 是前置层，<code>[6:18]</code> 是<strong>第 1 轮</strong>的浅层缓存，<code>[18:24]</code> 是后置层，<code>[24:36]</code> 是第 2 轮，而真正经过三轮打磨、已经想透了的深层前缀记忆，安静地躺在最后的 <strong><code>[36:48]</code></strong> 里。如果直接切到 1 轮解码，循环层去查历史前缀时读到的全是第 1 轮的初稿，前两轮多花的思考就白费了。</p>
-    <p data-i18n="en">After a 3-pass prefill, <code>DynamicCache</code> holds 48 layer slots: <code>[0:6]</code> for pre-loop layers, <code>[6:18]</code> for the shallow <strong>pass 1</strong>, <code>[18:24]</code> for post-loop layers, <code>[24:36]</code> for pass 2, and <strong><code>[36:48]</code></strong> for the refined <strong>pass 3</strong> memory. If you switch straight to 1-pass decoding, the loop attends over pass 1's rough draft instead of pass 3's finished notes.</p>
+    <p data-i18n="zh">三轮 prefill 完成后，<code>cache.layers</code> 一共存放 48 层：<code>[0:6]</code> 是前置层，<code>[6:18]</code> 是第一轮循环，<code>[18:24]</code> 是后置层，<code>[24:36]</code> 是第二轮，<code>[36:48]</code> 才是第三轮。如果直接切到一轮解码，循环层在计算注意力时会去读 <code>[6:18]</code> 里的第一轮前缀，后面两轮循环算出的前缀表征完全没有被用到。</p>
+    <p data-i18n="en">After a three-pass prefill, <code>cache.layers</code> holds 48 entries: <code>[0:6]</code> for pre-loop, <code>[6:18]</code> for pass 1, <code>[18:24]</code> for post-loop, <code>[24:36]</code> for pass 2, and <code>[36:48]</code> for pass 3. Switching straight to one-pass decoding leaves the loop attending over pass 1's shallow keys and values, ignoring passes 2 and 3.</p>
 
-    <p data-i18n="zh">于是我们做了 <strong><code>MoL-Hybrid-3</code></strong>，核心改动其实干净得只有三步：</p>
-    <p data-i18n="en">So we built <strong><code>MoL-Hybrid-3</code></strong> around one clean three-step handoff:</p>
+    <p data-i18n="zh">我们在 16 道依赖多轮思考的事实回忆题上对比过两种缓存：直接读第一轮前缀，命中数从 14 掉到 13；换成第三轮前缀后，回到 14/16，与原生三轮一致。</p>
+    <p data-i18n="en">On 16 factual recall items that rely on looping, reading pass-1 prefix cache drops accuracy from 14/16 to 13/16; swapping in pass-3 prefix cache restores 14/16, matching native Fixed-3.</p>
 
-    <p data-i18n="zh">第一步，<strong>Prefill 照常跑满 3 轮</strong>，透彻消化整个输入，并直接拿到与原生 <code>Fixed-3</code> <strong>比特级完全一致</strong>的首个输出 token（实测最大 logit 差为 <code>0.0</code>）。第二步，进入 Decode 前做一次<strong>“深层缓存换芯”</strong>：把第 3 轮的整套缓存对象 <code>cache.layers[36:48]</code> 直接搬进 <code>cache.layers[6:18]</code>——这里有个很关键的细节，<code>Inkling-2-Mini</code> 的每个缓存层里除了注意力的 KV 张量，还存着 <strong>4 路短卷积状态（<code>conv_states</code>）</strong>，整层一起搬运才能保证后续卷积无缝接续——接着把后面的 <code>[24:48]</code> 全部裁掉，缓存从 48 层直接瘦身到 24 层。第三步，把 <code>loop_num_passes</code> 设为 1，后续每个新 token 只需过 24 层，却能在注意力里直接读取第 3 轮留下的深层记忆。</p>
-    <p data-i18n="en">First, run the full <strong>3-pass prefill</strong> as usual, producing a first token that is <strong>bit-for-bit identical</strong> to native <code>Fixed-3</code> (<code>max logit diff = 0.0</code>). Second, perform a <strong>deep-state cache transplant</strong>: move the entire pass-3 cache layer objects from <code>cache.layers[36:48]</code> into <code>cache.layers[6:18]</code>—preserving both attention KV tensors and Inkling's <strong>4 short-convolution states (<code>conv_states</code>)</strong>—and drop <code>[24:48]</code>, cutting persistent cache slots from 48 to 24. Third, set <code>loop_num_passes = 1</code> so every subsequent token decodes in 24 layers while attending directly over pass-3 prefix memories.</p>
+    <h2 id="transplant">
+      <span data-i18n="zh">把 Pass 3 的缓存整层移进 Pass 1</span>
+      <span data-i18n="en">Transplanting Pass 3 cache layers into Pass 1</span>
+    </h2>
+
+    <p data-i18n="zh">做法很简单，称为 MoL-Hybrid-3。先正常跑完三轮 prefill，并直接取这次 prefill 的 logits 生成第一个 token——所以首 token 与原生 Fixed-3 完全相同，实测最大 logit 差为 <code>0.0</code>。</p>
+    <p data-i18n="en">We call the resulting inference schedule MoL-Hybrid-3. Prefill runs all three passes as usual and produces the first output token directly, so first-token logits match native Fixed-3 with a maximum difference of <code>0.0</code>.</p>
+
+    <p data-i18n="zh">在进入第二步解码之前，把 <code>cache.layers[36:48]</code> 覆写到 <code>cache.layers[6:18]</code>，再删掉 <code>cache.layers[24:]</code>，把 <code>loop_num_passes</code> 设为 1。Inkling-2-Mini 每层缓存里除了注意力的 KV 张量，还存着 4 路短卷积状态（<code>conv_states</code>），整层对象一起搬移才能让卷积状态连贯接续（图 1）。</p>
+    <p data-i18n="en">Before decoding token 2, we copy the layer objects from <code>cache.layers[36:48]</code> into <code>cache.layers[6:18]</code>, drop <code>cache.layers[24:]</code>, and set <code>loop_num_passes = 1</code>. Each cache layer stores both attention KV tensors and four short-convolution states (<code>conv_states</code>), so moving the full layer objects keeps both attention and convolution aligned (Figure 1).</p>
 
     <figure class="viz">
-      <div class="viz-head">
-        <div>
-          <p class="viz-title" data-i18n="zh">图 1 · MoL-Hybrid-3 缓存换芯流程</p>
-          <p class="viz-title" data-i18n="en">Figure 1 · MoL-Hybrid-3 cache transplant flow</p>
-          <p class="viz-sub" id="arch-sub" data-i18n="zh">当前视图：MoL-Hybrid-3 — 读题 3 轮后换芯裁半，写字每步只跑 24 层</p>
-          <p class="viz-sub" id="arch-sub-en" data-i18n="en">Viewing: MoL-Hybrid-3 — transplant pass 3 into pass 1, trim to 24 slots, decode in 24L/token</p>
-        </div>
+      <div class="viz-bar">
+        <p class="viz-h" data-i18n="zh">图 1：prefill 后的缓存移植与解码路径</p>
+        <p class="viz-h" data-i18n="en">Figure 1: Cache transplant after prefill and decode path</p>
         <div class="seg-ctrl" role="group" aria-label="Inference mode">
-          <button type="button" data-arch="hybrid" aria-pressed="true">MoL-Hybrid-3 (24L)</button>
-          <button type="button" data-arch="fixed" aria-pressed="false">Fixed-3 (48L)</button>
+          <button type="button" data-arch="hybrid" aria-pressed="true">MoL-Hybrid-3</button>
+          <button type="button" data-arch="fixed" aria-pressed="false">Fixed-3</button>
         </div>
       </div>
 
-      <div class="svg-frame">
-        <svg id="arch-svg" viewBox="0 0 680 264" data-mode="hybrid" role="img" aria-label="MoL-Hybrid-3 cache transplant diagram">
+      <div class="fig-box">
+        <svg id="arch-svg" viewBox="0 0 680 248" data-mode="hybrid" role="img" aria-label="MoL-Hybrid-3 cache transplant">
           <defs>
             <marker id="arr-blue" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
               <path d="M0 1 L7 4 L0 7 Z" fill="#1A73E8"/>
@@ -577,258 +507,245 @@ svg[data-mode="fixed"] .arch-fixed-only { display: block; }
             </marker>
           </defs>
 
-          <text x="14" y="20" font-size="11.5" font-weight="700" fill="#5F6368" font-family="ui-monospace, monospace">PREFILL (48L · 3 PASSES)</text>
-          <text x="666" y="20" font-size="11" text-anchor="end" fill="#188038" font-weight="600">First token logit diff = 0.0</text>
+          <text x="10" y="18" font-size="11" font-weight="600" fill="#5F6368" font-family="ui-monospace, monospace">PREFILL (48L · 3 PASSES)</text>
+          <rect x="10" y="28" width="84" height="26" rx="4" fill="#F8F9FA" stroke="#DADCE0"/>
+          <text x="52" y="45" font-size="11" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">L0–L5</text>
+          <line x1="94" y1="41" x2="118" y2="41" stroke="#9AA0A6" stroke-width="1.3" marker-end="url(#arr-grey)"/>
 
-          <rect x="14" y="30" width="84" height="28" rx="5" fill="#FFFFFF" stroke="#DADCE0"/>
-          <text x="56" y="48" font-size="11.5" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">L0–L5</text>
-          <line x1="98" y1="44" x2="122" y2="44" stroke="#9AA0A6" stroke-width="1.4" marker-end="url(#arr-grey)"/>
+          <rect x="120" y="28" width="118" height="26" rx="4" fill="#F8F9FA" stroke="#DADCE0"/>
+          <text x="179" y="45" font-size="11" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">Pass 1 (L6–17)</text>
+          <line x1="238" y1="41" x2="262" y2="41" stroke="#9AA0A6" stroke-width="1.3" marker-end="url(#arr-grey)"/>
 
-          <rect x="124" y="30" width="118" height="28" rx="5" fill="#FFFFFF" stroke="#DADCE0"/>
-          <text x="183" y="48" font-size="11.5" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">Pass 1 (L6–17)</text>
-          <line x1="242" y1="44" x2="266" y2="44" stroke="#9AA0A6" stroke-width="1.4" marker-end="url(#arr-grey)"/>
+          <rect x="264" y="28" width="118" height="26" rx="4" fill="#F8F9FA" stroke="#DADCE0"/>
+          <text x="323" y="45" font-size="11" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">Pass 2 (L6–17)</text>
+          <line x1="382" y1="41" x2="406" y2="41" stroke="#9AA0A6" stroke-width="1.3" marker-end="url(#arr-grey)"/>
 
-          <rect x="268" y="30" width="118" height="28" rx="5" fill="#FFFFFF" stroke="#DADCE0"/>
-          <text x="327" y="48" font-size="11.5" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">Pass 2 (L6–17)</text>
-          <line x1="386" y1="44" x2="410" y2="44" stroke="#9AA0A6" stroke-width="1.4" marker-end="url(#arr-grey)"/>
+          <rect x="408" y="28" width="126" height="26" rx="4" fill="#E8F0FE" stroke="#1A73E8" stroke-width="1.3"/>
+          <text x="471" y="45" font-size="11" text-anchor="middle" fill="#0B57D0" font-weight="600" font-family="ui-monospace, monospace">Pass 3 (L6–17)</text>
+          <line x1="534" y1="41" x2="558" y2="41" stroke="#9AA0A6" stroke-width="1.3" marker-end="url(#arr-grey)"/>
 
-          <rect x="412" y="30" width="122" height="28" rx="5" fill="#E8F0FE" stroke="#1A73E8" stroke-width="1.4"/>
-          <text x="473" y="48" font-size="11.5" text-anchor="middle" fill="#0B57D0" font-weight="700" font-family="ui-monospace, monospace">Pass 3 (Deep)</text>
-          <line x1="534" y1="44" x2="558" y2="44" stroke="#9AA0A6" stroke-width="1.4" marker-end="url(#arr-grey)"/>
+          <rect x="560" y="28" width="110" height="26" rx="4" fill="#F8F9FA" stroke="#DADCE0"/>
+          <text x="615" y="45" font-size="11" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">L18–L23</text>
 
-          <rect x="560" y="30" width="106" height="28" rx="5" fill="#FFFFFF" stroke="#DADCE0"/>
-          <text x="613" y="48" font-size="11.5" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">L18–L23</text>
+          <text x="10" y="79" font-size="11" font-weight="600" fill="#5F6368" font-family="ui-monospace, monospace">CACHE AFTER PREFILL (48 SLOTS)</text>
 
-          <text x="14" y="84" font-size="11.5" font-weight="700" fill="#5F6368" font-family="ui-monospace, monospace">CACHE AFTER PREFILL (48 SLOTS)</text>
+          <rect x="10" y="88" width="76" height="23" rx="3" fill="#F8F9FA" stroke="#DADCE0"/>
+          <text x="48" y="103" font-size="10.5" text-anchor="middle" fill="#5F6368" font-family="ui-monospace, monospace">0..5 Pre</text>
 
-          <rect x="14" y="92" width="78" height="24" rx="4" fill="#FFFFFF" stroke="#DADCE0"/>
-          <text x="53" y="108" font-size="10.5" text-anchor="middle" fill="#5F6368" font-family="ui-monospace, monospace">0..5 Pre</text>
+          <rect x="90" y="88" width="154" height="23" rx="3" fill="#F8F9FA" stroke="#DADCE0"/>
+          <text x="167" y="103" font-size="10.5" text-anchor="middle" fill="#5F6368" font-family="ui-monospace, monospace">6..17 Pass 1</text>
 
-          <rect x="96" y="92" width="154" height="24" rx="4" fill="#FFFFFF" stroke="#DADCE0"/>
-          <text x="173" y="108" font-size="10.5" text-anchor="middle" fill="#5F6368" font-family="ui-monospace, monospace">6..17 Pass 1 (shallow)</text>
+          <rect x="248" y="88" width="84" height="23" rx="3" fill="#F8F9FA" stroke="#DADCE0"/>
+          <text x="290" y="103" font-size="10.5" text-anchor="middle" fill="#5F6368" font-family="ui-monospace, monospace">18..23 Post</text>
 
-          <rect x="254" y="92" width="84" height="24" rx="4" fill="#FFFFFF" stroke="#DADCE0"/>
-          <text x="296" y="108" font-size="10.5" text-anchor="middle" fill="#5F6368" font-family="ui-monospace, monospace">18..23 Post</text>
+          <rect x="336" y="88" width="154" height="23" rx="3" fill="#F8F9FA" stroke="#DADCE0"/>
+          <text x="413" y="103" font-size="10.5" text-anchor="middle" fill="#5F6368" font-family="ui-monospace, monospace">24..35 Pass 2</text>
 
-          <rect x="342" y="92" width="154" height="24" rx="4" fill="#FFFFFF" stroke="#DADCE0"/>
-          <text x="419" y="108" font-size="10.5" text-anchor="middle" fill="#5F6368" font-family="ui-monospace, monospace">24..35 Pass 2</text>
-
-          <rect x="500" y="92" width="166" height="24" rx="4" fill="#E8F0FE" stroke="#1A73E8" stroke-width="1.4"/>
-          <text x="583" y="108" font-size="10.5" text-anchor="middle" fill="#0B57D0" font-weight="700" font-family="ui-monospace, monospace">36..47 Pass 3 (KV + 4 conv)</text>
+          <rect x="494" y="88" width="176" height="23" rx="3" fill="#E8F0FE" stroke="#1A73E8" stroke-width="1.3"/>
+          <text x="582" y="103" font-size="10.5" text-anchor="middle" fill="#0B57D0" font-weight="600" font-family="ui-monospace, monospace">36..47 Pass 3 (KV + 4 conv)</text>
 
           <g class="arch-hybrid-only">
-            <path d="M583 116 C583 145, 173 122, 173 154" fill="none" stroke="#1A73E8" stroke-width="2" marker-end="url(#arr-blue)"/>
-            <rect x="302" y="124" width="196" height="20" rx="10" fill="#E8F0FE"/>
-            <text x="400" y="138" font-size="11" text-anchor="middle" fill="#0B57D0" font-weight="700" font-family="ui-monospace, monospace">transplant [36:48] → [6:18]</text>
+            <path d="M582 111 C582 138, 167 116, 167 147" fill="none" stroke="#1A73E8" stroke-width="1.8" marker-end="url(#arr-blue)"/>
+            <text x="392" y="131" font-size="11" text-anchor="middle" fill="#0B57D0" font-weight="600" font-family="ui-monospace, monospace">cache.layers[6:18] = cache.layers[36:48]</text>
 
-            <rect x="14" y="158" width="78" height="24" rx="4" fill="#FFFFFF" stroke="#DADCE0"/>
-            <text x="53" y="174" font-size="10.5" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">0..5 Pre</text>
+            <rect x="10" y="150" width="76" height="23" rx="3" fill="#F8F9FA" stroke="#DADCE0"/>
+            <text x="48" y="165" font-size="10.5" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">0..5 Pre</text>
 
-            <rect x="96" y="158" width="154" height="24" rx="4" fill="#D3E3FD" stroke="#1A73E8" stroke-width="1.4"/>
-            <text x="173" y="174" font-size="10.5" text-anchor="middle" fill="#041E49" font-weight="700" font-family="ui-monospace, monospace">6..17 Pass 3 Memory</text>
+            <rect x="90" y="150" width="154" height="23" rx="3" fill="#D3E3FD" stroke="#1A73E8" stroke-width="1.3"/>
+            <text x="167" y="165" font-size="10.5" text-anchor="middle" fill="#041E49" font-weight="600" font-family="ui-monospace, monospace">6..17 Pass 3 cache</text>
 
-            <rect x="254" y="158" width="84" height="24" rx="4" fill="#FFFFFF" stroke="#DADCE0"/>
-            <text x="296" y="174" font-size="10.5" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">18..23 Post</text>
+            <rect x="248" y="150" width="84" height="23" rx="3" fill="#F8F9FA" stroke="#DADCE0"/>
+            <text x="290" y="165" font-size="10.5" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">18..23 Post</text>
 
-            <rect x="342" y="158" width="324" height="24" rx="4" fill="#F1F3F4" stroke="#DADCE0" stroke-dasharray="4 3"/>
-            <text x="504" y="174" font-size="10.5" text-anchor="middle" fill="#80868B" font-family="ui-monospace, monospace">24..47 dropped · 24 slots kept (-50%)</text>
+            <rect x="336" y="150" width="334" height="23" rx="3" fill="#F8F9FA" stroke="#DADCE0" stroke-dasharray="4 3"/>
+            <text x="503" y="165" font-size="10.5" text-anchor="middle" fill="#80868B" font-family="ui-monospace, monospace">24..47 trimmed (24 slots kept)</text>
 
-            <line x1="14" y1="198" x2="666" y2="198" stroke="#E8EAED"/>
-            <text x="14" y="217" font-size="11.5" font-weight="700" fill="#1A73E8" font-family="ui-monospace, monospace">DECODE (24L / TOKEN · 1 PASS)</text>
+            <line x1="10" y1="189" x2="670" y2="189" stroke="#E8EAED"/>
+            <text x="10" y="207" font-size="11" font-weight="600" fill="#1A73E8" font-family="ui-monospace, monospace">DECODE (24L / TOKEN · 1 PASS)</text>
 
-            <rect x="14" y="226" width="84" height="28" rx="5" fill="#FFFFFF" stroke="#DADCE0"/>
-            <text x="56" y="244" font-size="11.5" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">L0–L5</text>
-            <line x1="98" y1="240" x2="122" y2="240" stroke="#1A73E8" stroke-width="1.5" marker-end="url(#arr-blue)"/>
+            <rect x="10" y="216" width="84" height="26" rx="4" fill="#F8F9FA" stroke="#DADCE0"/>
+            <text x="52" y="233" font-size="11" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">L0–L5</text>
+            <line x1="94" y1="229" x2="118" y2="229" stroke="#1A73E8" stroke-width="1.4" marker-end="url(#arr-blue)"/>
 
-            <rect x="124" y="226" width="166" height="28" rx="5" fill="#E8F0FE" stroke="#1A73E8" stroke-width="1.4"/>
-            <text x="207" y="244" font-size="11.5" text-anchor="middle" fill="#0B57D0" font-weight="700" font-family="ui-monospace, monospace">1 Pass (reads Pass-3 KV)</text>
-            <line x1="290" y1="240" x2="314" y2="240" stroke="#1A73E8" stroke-width="1.5" marker-end="url(#arr-blue)"/>
+            <rect x="120" y="216" width="176" height="26" rx="4" fill="#E8F0FE" stroke="#1A73E8" stroke-width="1.3"/>
+            <text x="208" y="233" font-size="11" text-anchor="middle" fill="#0B57D0" font-weight="600" font-family="ui-monospace, monospace">Pass 1 (reads Pass-3 KV)</text>
+            <line x1="296" y1="229" x2="320" y2="229" stroke="#1A73E8" stroke-width="1.4" marker-end="url(#arr-blue)"/>
 
-            <rect x="316" y="226" width="96" height="28" rx="5" fill="#FFFFFF" stroke="#DADCE0"/>
-            <text x="364" y="244" font-size="11.5" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">L18–L23</text>
-
-            <rect x="434" y="227" width="232" height="26" rx="13" fill="#E6F4EA"/>
-            <text x="550" y="244" font-size="11.5" text-anchor="middle" fill="#188038" font-weight="700">2.19× decode speedup · 24 slots</text>
+            <rect x="322" y="216" width="96" height="26" rx="4" fill="#F8F9FA" stroke="#DADCE0"/>
+            <text x="370" y="233" font-size="11" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">L18–L23</text>
           </g>
 
           <g class="arch-fixed-only">
-            <text x="14" y="146" font-size="11.5" fill="#5F6368">No transplant — all 48 cache slots remain live across every generated token:</text>
-            <rect x="14" y="158" width="652" height="24" rx="4" fill="#FFFFFF" stroke="#DADCE0"/>
-            <text x="340" y="174" font-size="10.5" text-anchor="middle" fill="#5F6368" font-family="ui-monospace, monospace">0..47 · all 48 cache slots updated on every decode step</text>
+            <rect x="10" y="150" width="660" height="23" rx="3" fill="#F8F9FA" stroke="#DADCE0"/>
+            <text x="340" y="165" font-size="10.5" text-anchor="middle" fill="#5F6368" font-family="ui-monospace, monospace">0..47 unchanged (48 slots updated on every token)</text>
 
-            <line x1="14" y1="198" x2="666" y2="198" stroke="#E8EAED"/>
-            <text x="14" y="217" font-size="11.5" font-weight="700" fill="#5F6368" font-family="ui-monospace, monospace">DECODE (48L / TOKEN · 3 PASSES)</text>
+            <line x1="10" y1="189" x2="670" y2="189" stroke="#E8EAED"/>
+            <text x="10" y="207" font-size="11" font-weight="600" fill="#5F6368" font-family="ui-monospace, monospace">DECODE (48L / TOKEN · 3 PASSES)</text>
 
-            <rect x="14" y="226" width="84" height="28" rx="5" fill="#FFFFFF" stroke="#DADCE0"/>
-            <text x="56" y="244" font-size="11.5" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">L0–L5</text>
-            <line x1="98" y1="240" x2="122" y2="240" stroke="#9AA0A6" stroke-width="1.4" marker-end="url(#arr-grey)"/>
+            <rect x="10" y="216" width="84" height="26" rx="4" fill="#F8F9FA" stroke="#DADCE0"/>
+            <text x="52" y="233" font-size="11" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">L0–L5</text>
+            <line x1="94" y1="229" x2="118" y2="229" stroke="#9AA0A6" stroke-width="1.3" marker-end="url(#arr-grey)"/>
 
-            <rect x="124" y="226" width="118" height="28" rx="5" fill="#FFFFFF" stroke="#DADCE0"/>
-            <text x="183" y="244" font-size="11.5" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">Pass 1 (L6–17)</text>
-            <line x1="242" y1="240" x2="266" y2="240" stroke="#9AA0A6" stroke-width="1.4" marker-end="url(#arr-grey)"/>
+            <rect x="120" y="216" width="118" height="26" rx="4" fill="#F8F9FA" stroke="#DADCE0"/>
+            <text x="179" y="233" font-size="11" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">Pass 1 (L6–17)</text>
+            <line x1="238" y1="229" x2="262" y2="229" stroke="#9AA0A6" stroke-width="1.3" marker-end="url(#arr-grey)"/>
 
-            <rect x="268" y="226" width="118" height="28" rx="5" fill="#FFFFFF" stroke="#DADCE0"/>
-            <text x="327" y="244" font-size="11.5" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">Pass 2 (L6–17)</text>
-            <line x1="386" y1="240" x2="410" y2="240" stroke="#9AA0A6" stroke-width="1.4" marker-end="url(#arr-grey)"/>
+            <rect x="264" y="216" width="118" height="26" rx="4" fill="#F8F9FA" stroke="#DADCE0"/>
+            <text x="323" y="233" font-size="11" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">Pass 2 (L6–17)</text>
+            <line x1="382" y1="229" x2="406" y2="229" stroke="#9AA0A6" stroke-width="1.3" marker-end="url(#arr-grey)"/>
 
-            <rect x="412" y="226" width="118" height="28" rx="5" fill="#FFFFFF" stroke="#DADCE0"/>
-            <text x="471" y="244" font-size="11.5" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">Pass 3 (L6–17)</text>
-            <line x1="530" y1="240" x2="554" y2="240" stroke="#9AA0A6" stroke-width="1.4" marker-end="url(#arr-grey)"/>
+            <rect x="408" y="216" width="118" height="26" rx="4" fill="#F8F9FA" stroke="#DADCE0"/>
+            <text x="467" y="233" font-size="11" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">Pass 3 (L6–17)</text>
+            <line x1="526" y1="229" x2="550" y2="229" stroke="#9AA0A6" stroke-width="1.3" marker-end="url(#arr-grey)"/>
 
-            <rect x="556" y="226" width="110" height="28" rx="5" fill="#FFFFFF" stroke="#DADCE0"/>
-            <text x="611" y="244" font-size="11.5" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">L18–L23</text>
+            <rect x="552" y="216" width="118" height="26" rx="4" fill="#F8F9FA" stroke="#DADCE0"/>
+            <text x="611" y="233" font-size="11" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">L18–L23</text>
           </g>
         </svg>
       </div>
-      <figcaption class="viz-cap" data-i18n="zh">点击右上角按钮即可切换对比。核心代码就是把第 3 轮的完整缓存层移到第 1 轮槽位并裁掉后半段，让 1 轮解码直接读到第 3 轮的深层前缀记忆。</figcaption>
-      <figcaption class="viz-cap" data-i18n="en">Use the toggle above to compare paths. Moving the pass-3 cache layers into pass-1 slots and trimming the rest lets 1-pass decoding attend directly over deep pass-3 prefix memory.</figcaption>
+      <figcaption id="arch-cap-zh" data-i18n="zh">MoL-Hybrid-3 与原生 Fixed-3 共用同一次三轮 prefill；区别只在解码前把 Pass 3 缓存移到 Pass 1 槽位并裁掉后 24 槽。</figcaption>
+      <figcaption id="arch-cap-en" data-i18n="en">MoL-Hybrid-3 and Fixed-3 share the same 3-pass prefill. Before decoding, MoL-Hybrid-3 moves pass-3 cache layers into pass-1 slots and trims the trailing 24 slots.</figcaption>
     </figure>
 
-    <p data-i18n="zh">为了应对极少数在生成中途突然卡壳的棘手 token，我们顺手配了一个可选的<strong>置信度自适应回退（Adaptive Fallback）</strong>：平时 1 轮解码飞奔，一旦某个位置模型自己的把握低于设定阈值（比如 top-1 概率 <code>&lt; 0.5</code>），就自动退回 3 轮再深想一次。</p>
-    <p data-i18n="en">To cover the rare case where a difficult token mid-generation genuinely needs extra thought, we also include an optional <strong>Adaptive Confidence Fallback</strong>: decoding runs at 1 pass by default and temporarily falls back to 3 passes only when top-1 probability drops below a chosen threshold (e.g. <code>0.5</code>).</p>
+    <p data-i18n="zh">如果担心个别生成步骤仍需要临时多跑几轮，可以在解码时加一个置信度阈值：top-1 概率高于阈值走一轮，低于阈值时退回三轮（仓库里提供 <code>adaptive_mol_hybrid_generate</code>）。</p>
+    <p data-i18n="en">If an occasional mid-generation token still needs extra deliberation, an optional confidence gate (<code>adaptive_mol_hybrid_generate</code>) runs one pass by default and falls back to three passes when top-1 probability drops below a threshold.</p>
 
-    <h2 id="results">
-      <span data-i18n="zh">得到了什么好结果：解码速度翻倍，质量一分不掉</span>
-      <span data-i18n="en">Results: Twice the decode speed with deep-loop quality preserved</span>
+    <h2 id="cot">
+      <span data-i18n="zh">长输出纯解码提速 2.19×，四项任务命中数持平</span>
+      <span data-i18n="en">2.19× faster long decode, matching Fixed-3 on all four task suites</span>
     </h2>
 
-    <p data-i18n="zh">把 <code>MoL-Hybrid-3</code> 放进多类生成任务和公开问答基准里和原生 <code>Fixed-3</code> 正面比了一圈，结果非常扎实：</p>
-    <p data-i18n="en">Evaluating <code>MoL-Hybrid-3</code> head-to-head against native <code>Fixed-3</code> across multi-token reasoning tasks and public QA benchmarks gave clean, consistent wins:</p>
+    <p data-i18n="zh">我们在四组生成任务上对照了 Fixed-3 和 MoL-Hybrid-3：事实回忆（16 题）、两跳问答（12 题）、无草稿算术（30 题）以及长思维链推理（8 题）。</p>
+    <p data-i18n="en">We compared Fixed-3 and MoL-Hybrid-3 across four generative suites: factual recall (16 items), two-hop QA (12 items), direct arithmetic (30 items), and Chain-of-Thought reasoning (8 items).</p>
 
-    <p data-i18n="zh">在<strong>多任务生成与长思维链（CoT）</strong>上，每生成一个 token 的平均耗时从 <strong>613 ms</strong> 降到 <strong>280 ms</strong>——纯解码提速 <strong>2.19×</strong>（算上 3 轮读题的端到端提速约 <strong>1.89×</strong>），持久缓存槽位从 <strong>48 层减半到 24 层</strong>。更让人安心的是，事实回忆、两跳问答、心算和长思维链四类任务的命中率全部 <strong>100% 追平原生 3 轮</strong>；其中长思维链上哪怕打开 Adaptive 回退，触发率也只有 <strong>0.0%</strong>，生成的每个字与原生 3 轮完全一致。</p>
-    <p data-i18n="en">On <strong>multi-token generation and long Chain-of-Thought (CoT)</strong>, decode latency drops from <strong>613 ms/token</strong> to <strong>280 ms/token</strong>—a <strong>2.19×</strong> decode speedup (~<strong>1.89×</strong> end-to-end including 3-pass prefill) with <strong>50% fewer persistent cache slots</strong> (48 → 24). Across all four task suites (factual recall, two-hop QA, arithmetic, and CoT), <code>MoL-Hybrid-3</code> matches native <code>Fixed-3</code> accuracy 100%, with <strong>0.0%</strong> adaptive fallback triggers and 100% token-exact match on CoT.</p>
+    <p data-i18n="zh">四组任务的命中数全部持平：14/16、5/12、7/30 和 8/8。单 token 解码延迟从 613 ms 降到 280 ms，纯解码提速 2.19×；算上三轮 prefill，整题端到端约快 1.89×；持久缓存槽位从 48 层降到 24 层。在 8 道思维链题上开启置信度回退（阈值 0.5），回退触发率为 0.0%，输出逐 token 与 Fixed-3 相同。</p>
+    <p data-i18n="en">Hit counts match on all four suites: 14/16, 5/12, 7/30, and 8/8. Decode latency drops from 613 ms/token to 280 ms/token (2.19× decode speedup, ~1.89× end-to-end including 3-pass prefill), while persistent cache slots drop from 48 to 24. With adaptive fallback enabled at threshold 0.5 on the 8 CoT items, the fallback rate is 0.0% and every output token matches Fixed-3 exactly.</p>
 
-    <p data-i18n="zh">放到标准公开问答基准上，哪怕每个答案只有短短 10 个 token，速度红利也已经立竿见影：在 <strong>TriviaQA（160 题）</strong>上端到端提速 <strong>1.65×</strong>，Token F1 从 <code>34.29%</code> 微升至 <strong><code>35.26%</code></strong>；在 <strong>HotpotQA（120 题）</strong>上端到端提速 <strong>1.41×</strong>，Token F1 达到 <strong><code>79.44%</code></strong>（原生 3 轮为 <code>79.32%</code>）。</p>
-    <p data-i18n="en">Even on short-answer public benchmarks capped at just 10 output tokens, the speedup already pays off: <strong>1.65×</strong> end-to-end on <strong>TriviaQA (160 items)</strong> with Token F1 rising slightly from <code>34.29%</code> to <strong><code>35.26%</code></strong>, and <strong>1.41×</strong> end-to-end on <strong>HotpotQA (120 items)</strong> with Token F1 at <strong><code>79.44%</code></strong> (vs. native <code>79.32%</code>).</p>
+    <h2 id="qa">
+      <span data-i18n="zh">在 TriviaQA 和 HotpotQA 上同样提速，多跳题全部保住</span>
+      <span data-i18n="en">The same speedup holds on TriviaQA and HotpotQA</span>
+    </h2>
+
+    <p data-i18n="zh">接着我们在两个公开问答基准上测了 10-token 短生成：TriviaQA（160 题，闭卷 3-shot）和 HotpotQA（120 题，带支撑段落 2-shot）。</p>
+    <p data-i18n="en">We next tested 10-token generation on two public QA benchmarks: TriviaQA (160 closed-book 3-shot items) and HotpotQA (120 supporting-paragraph 2-shot items).</p>
+
+    <p data-i18n="zh">在 TriviaQA 上，整批运行时间从 242.2 秒降到 146.8 秒（端到端提速 1.65×），Token F1 为 35.26% 对 Fixed-3 的 34.29%，首子句一致率 87.5%。在 HotpotQA 上，时间从 246.6 秒降到 174.7 秒（1.41×），Token F1 为 79.44% 对 79.32%（图 2）。</p>
+    <p data-i18n="en">On TriviaQA, total runtime falls from 242.2 s to 146.8 s (1.65× end-to-end), with Token F1 at 35.26% vs. 34.29% and 87.5% first-clause agreement with Fixed-3. On HotpotQA, runtime falls from 246.6 s to 174.7 s (1.41×), with Token F1 at 79.44% vs. 79.32% (Figure 2).</p>
 
     <figure class="viz">
-      <div class="viz-head">
-        <div>
-          <p class="viz-title" data-i18n="zh">图 2 · MoL-Hybrid-3 速度与质量实测对比</p>
-          <p class="viz-title" data-i18n="en">Figure 2 · MoL-Hybrid-3 speedup and quality vs. native Fixed-3</p>
-          <p class="viz-sub" data-i18n="zh">在“提速倍率”和“质量对照”两个视图间切换</p>
-          <p class="viz-sub" data-i18n="en">Switch between speedup and quality parity views</p>
-        </div>
-        <div class="seg-ctrl" role="tablist" aria-label="Result views" data-tabs>
-          <button type="button" role="tab" aria-selected="true" aria-controls="tab-speed"><span data-i18n="zh">提速倍率</span><span data-i18n="en">Speedup</span></button>
-          <button type="button" role="tab" aria-selected="false" aria-controls="tab-quality"><span data-i18n="zh">质量对照</span><span data-i18n="en">Quality</span></button>
+      <div class="viz-bar">
+        <p class="viz-h" data-i18n="zh">图 2：MoL-Hybrid-3 与 Fixed-3 的速度与质量对照</p>
+        <p class="viz-h" data-i18n="en">Figure 2: Speedup and quality vs. native Fixed-3</p>
+        <div class="seg-ctrl" role="tablist" aria-label="Chart metric" data-tabs>
+          <button type="button" role="tab" aria-selected="true" aria-controls="panel-speed"><span data-i18n="zh">速度</span><span data-i18n="en">Speedup</span></button>
+          <button type="button" role="tab" aria-selected="false" aria-controls="panel-f1"><span data-i18n="zh">质量</span><span data-i18n="en">Quality</span></button>
         </div>
       </div>
 
-      <div id="tab-speed" role="tabpanel">
-        <div class="svg-frame">
-          <svg viewBox="0 0 680 198" role="img" aria-label="MoL-Hybrid-3 speedup bars">
-            <text x="14" y="20" font-size="12" font-weight="700" fill="#202124">Speedup over Native Fixed-3 (1.0× baseline)</text>
-            <line x1="184" y1="32" x2="184" y2="176" stroke="#DADCE0"/>
-            <line x1="354" y1="32" x2="354" y2="176" stroke="#E8EAED" stroke-dasharray="3 3"/>
-            <line x1="524" y1="32" x2="524" y2="176" stroke="#E8EAED" stroke-dasharray="3 3"/>
-            <text x="184" y="191" font-size="10.5" text-anchor="middle" fill="#5F6368" font-family="ui-monospace, monospace">0×</text>
-            <text x="354" y="191" font-size="10.5" text-anchor="middle" fill="#5F6368" font-family="ui-monospace, monospace">1.0×</text>
-            <text x="524" y="191" font-size="10.5" text-anchor="middle" fill="#5F6368" font-family="ui-monospace, monospace">2.0×</text>
+      <div id="panel-speed" role="tabpanel" class="fig-box">
+        <svg viewBox="0 0 680 186" role="img" aria-label="Speedup relative to Fixed-3">
+          <line x1="184" y1="22" x2="184" y2="162" stroke="#DADCE0"/>
+          <line x1="354" y1="22" x2="354" y2="162" stroke="#E8EAED" stroke-dasharray="3 3"/>
+          <line x1="524" y1="22" x2="524" y2="162" stroke="#E8EAED" stroke-dasharray="3 3"/>
+          <text x="184" y="177" font-size="10.5" text-anchor="middle" fill="#5F6368" font-family="ui-monospace, monospace">0×</text>
+          <text x="354" y="177" font-size="10.5" text-anchor="middle" fill="#5F6368" font-family="ui-monospace, monospace">1.0× (Fixed-3)</text>
+          <text x="524" y="177" font-size="10.5" text-anchor="middle" fill="#5F6368" font-family="ui-monospace, monospace">2.0×</text>
 
-            <!-- scale: 170 px per 1.0x -->
-            <text x="14" y="54" font-size="12.5" font-weight="600" fill="#202124">Long CoT (Decode)</text>
-            <text x="14" y="69" font-size="10.5" fill="#5F6368">613 → 280 ms / tok</text>
-            <rect x="184" y="40" width="170" height="12" rx="3" fill="#DADCE0"/>
-            <rect x="184" y="56" width="372.3" height="15" rx="3" fill="#1A73E8"/>
-            <text x="564" y="68" font-size="12.5" font-weight="700" fill="#1A73E8" font-family="ui-monospace, monospace">2.19×</text>
+          <text x="10" y="46" font-size="12.5" font-weight="600" fill="#202124">CoT Decode</text>
+          <text x="10" y="61" font-size="10.5" fill="#5F6368">613 → 280 ms/tok</text>
+          <rect x="184" y="34" width="170" height="11" rx="2" fill="#DADCE0"/>
+          <rect x="184" y="49" width="372.3" height="13" rx="2" fill="#1A73E8"/>
+          <text x="564" y="60" font-size="12" font-weight="600" fill="#1A73E8" font-family="ui-monospace, monospace">2.19×</text>
 
-            <text x="14" y="106" font-size="12.5" font-weight="600" fill="#202124">TriviaQA (n=160)</text>
-            <text x="14" y="121" font-size="10.5" fill="#5F6368">242.2s → 146.8s E2E</text>
-            <rect x="184" y="92" width="170" height="12" rx="3" fill="#DADCE0"/>
-            <rect x="184" y="108" width="280.5" height="15" rx="3" fill="#1A73E8"/>
-            <text x="472" y="120" font-size="12.5" font-weight="700" fill="#1A73E8" font-family="ui-monospace, monospace">1.65×</text>
+          <text x="10" y="96" font-size="12.5" font-weight="600" fill="#202124">TriviaQA (n=160)</text>
+          <text x="10" y="111" font-size="10.5" fill="#5F6368">242.2s → 146.8s</text>
+          <rect x="184" y="84" width="170" height="11" rx="2" fill="#DADCE0"/>
+          <rect x="184" y="99" width="280.5" height="13" rx="2" fill="#1A73E8"/>
+          <text x="472" y="110" font-size="12" font-weight="600" fill="#1A73E8" font-family="ui-monospace, monospace">1.65×</text>
 
-            <text x="14" y="158" font-size="12.5" font-weight="600" fill="#202124">HotpotQA (n=120)</text>
-            <text x="14" y="173" font-size="10.5" fill="#5F6368">246.6s → 174.7s E2E</text>
-            <rect x="184" y="144" width="170" height="12" rx="3" fill="#DADCE0"/>
-            <rect x="184" y="160" width="239.7" height="15" rx="3" fill="#1A73E8"/>
-            <text x="431" y="172" font-size="12.5" font-weight="700" fill="#1A73E8" font-family="ui-monospace, monospace">1.41×</text>
-          </svg>
-        </div>
+          <text x="10" y="146" font-size="12.5" font-weight="600" fill="#202124">HotpotQA (n=120)</text>
+          <text x="10" y="161" font-size="10.5" fill="#5F6368">246.6s → 174.7s</text>
+          <rect x="184" y="134" width="170" height="11" rx="2" fill="#DADCE0"/>
+          <rect x="184" y="149" width="239.7" height="13" rx="2" fill="#1A73E8"/>
+          <text x="431" y="160" font-size="12" font-weight="600" fill="#1A73E8" font-family="ui-monospace, monospace">1.41×</text>
+        </svg>
       </div>
 
-      <div id="tab-quality" role="tabpanel" hidden>
-        <div class="svg-frame">
-          <svg viewBox="0 0 680 198" role="img" aria-label="MoL-Hybrid-3 quality parity bars">
-            <text x="14" y="20" font-size="12" font-weight="700" fill="#202124">Quality Parity: Fixed-3 (grey) vs. MoL-Hybrid-3 (blue)</text>
-            <line x1="184" y1="32" x2="184" y2="176" stroke="#DADCE0"/>
-            <line x1="394" y1="32" x2="394" y2="176" stroke="#E8EAED" stroke-dasharray="3 3"/>
-            <line x1="604" y1="32" x2="604" y2="176" stroke="#E8EAED" stroke-dasharray="3 3"/>
-            <text x="184" y="191" font-size="10.5" text-anchor="middle" fill="#5F6368" font-family="ui-monospace, monospace">0%</text>
-            <text x="394" y="191" font-size="10.5" text-anchor="middle" fill="#5F6368" font-family="ui-monospace, monospace">50%</text>
-            <text x="604" y="191" font-size="10.5" text-anchor="middle" fill="#5F6368" font-family="ui-monospace, monospace">100%</text>
+      <div id="panel-f1" role="tabpanel" class="fig-box" hidden>
+        <svg viewBox="0 0 680 186" role="img" aria-label="Quality parity vs Fixed-3">
+          <line x1="184" y1="22" x2="184" y2="162" stroke="#DADCE0"/>
+          <line x1="394" y1="22" x2="394" y2="162" stroke="#E8EAED" stroke-dasharray="3 3"/>
+          <line x1="604" y1="22" x2="604" y2="162" stroke="#E8EAED" stroke-dasharray="3 3"/>
+          <text x="184" y="177" font-size="10.5" text-anchor="middle" fill="#5F6368" font-family="ui-monospace, monospace">0%</text>
+          <text x="394" y="177" font-size="10.5" text-anchor="middle" fill="#5F6368" font-family="ui-monospace, monospace">50%</text>
+          <text x="604" y="177" font-size="10.5" text-anchor="middle" fill="#5F6368" font-family="ui-monospace, monospace">100%</text>
 
-            <!-- scale: 4.2 px per 1% -->
-            <text x="14" y="54" font-size="12.5" font-weight="600" fill="#202124">CoT Suite</text>
-            <text x="14" y="69" font-size="10.5" fill="#5F6368">Exact accuracy (8/8)</text>
-            <rect x="184" y="40" width="420" height="12" rx="3" fill="#DADCE0"/>
-            <rect x="184" y="56" width="420" height="15" rx="3" fill="#188038"/>
-            <text x="612" y="68" font-size="12" font-weight="700" fill="#188038" font-family="ui-monospace, monospace">100%</text>
+          <text x="10" y="46" font-size="12.5" font-weight="600" fill="#202124">CoT Suite (8/8)</text>
+          <text x="10" y="61" font-size="10.5" fill="#5F6368">Exact match</text>
+          <rect x="184" y="34" width="420" height="11" rx="2" fill="#DADCE0"/>
+          <rect x="184" y="49" width="420" height="13" rx="2" fill="#1A73E8"/>
+          <text x="612" y="60" font-size="12" font-weight="600" fill="#1A73E8" font-family="ui-monospace, monospace">100%</text>
 
-            <text x="14" y="106" font-size="12.5" font-weight="600" fill="#202124">HotpotQA F1</text>
-            <text x="14" y="121" font-size="10.5" fill="#5F6368">79.32% vs 79.44%</text>
-            <rect x="184" y="92" width="333.1" height="12" rx="3" fill="#DADCE0"/>
-            <rect x="184" y="108" width="333.6" height="15" rx="3" fill="#1A73E8"/>
-            <text x="526" y="120" font-size="12" font-weight="700" fill="#1A73E8" font-family="ui-monospace, monospace">79.44%</text>
+          <text x="10" y="96" font-size="12.5" font-weight="600" fill="#202124">HotpotQA F1</text>
+          <text x="10" y="111" font-size="10.5" fill="#5F6368">79.32% vs 79.44%</text>
+          <rect x="184" y="84" width="333.1" height="11" rx="2" fill="#DADCE0"/>
+          <rect x="184" y="99" width="333.6" height="13" rx="2" fill="#1A73E8"/>
+          <text x="525" y="110" font-size="12" font-weight="600" fill="#1A73E8" font-family="ui-monospace, monospace">79.44%</text>
 
-            <text x="14" y="158" font-size="12.5" font-weight="600" fill="#202124">TriviaQA F1</text>
-            <text x="14" y="173" font-size="10.5" fill="#5F6368">34.29% vs 35.26%</text>
-            <rect x="184" y="144" width="144.0" height="12" rx="3" fill="#DADCE0"/>
-            <rect x="184" y="160" width="148.1" height="15" rx="3" fill="#1A73E8"/>
-            <text x="340" y="172" font-size="12" font-weight="700" fill="#1A73E8" font-family="ui-monospace, monospace">35.26%</text>
-          </svg>
-        </div>
+          <text x="10" y="146" font-size="12.5" font-weight="600" fill="#202124">TriviaQA F1</text>
+          <text x="10" y="161" font-size="10.5" fill="#5F6368">34.29% vs 35.26%</text>
+          <rect x="184" y="134" width="144.0" height="11" rx="2" fill="#DADCE0"/>
+          <rect x="184" y="149" width="148.1" height="13" rx="2" fill="#1A73E8"/>
+          <text x="340" y="160" font-size="12" font-weight="600" fill="#1A73E8" font-family="ui-monospace, monospace">35.26%</text>
+        </svg>
       </div>
 
-      <figcaption class="viz-cap" data-i18n="zh">灰色为原生 3 轮（<code>Fixed-3</code>），蓝色为 <code>MoL-Hybrid-3</code>。输出越长，省掉的解码轮次占比越高，加速比越接近理论上限 2× 以上。</figcaption>
-      <figcaption class="viz-cap" data-i18n="en">Grey shows native <code>Fixed-3</code>; blue shows <code>MoL-Hybrid-3</code>. Longer generations spend a larger share of time in decoding, pushing end-to-end speedup closer to the 2.19× decode gain.</figcaption>
+      <figcaption data-i18n="zh">灰条为原生 Fixed-3，蓝条为 MoL-Hybrid-3。输出越长，解码阶段占总耗时比例越高，端到端提速越接近 2.19×。</figcaption>
+      <figcaption data-i18n="en">Grey bars show Fixed-3; blue bars show MoL-Hybrid-3. Longer generations spend a larger share of time in decoding, moving end-to-end speedup toward 2.19×.</figcaption>
     </figure>
 
-    <p data-i18n="zh">最能说明“深层笔记真的搬过来了”的，是 HotpotQA 里那几道<strong>必须靠 3 轮才能想通的多跳题</strong>。原生 1 轮在这 4 道题上全部答错，原生 3 轮全部做对；而只用 1 轮解码的 <code>MoL-Hybrid-3</code> 靠着换芯过来的第 3 轮前缀缓存，<strong>把这 4 道题全部稳稳保住（4/4）</strong>：</p>
-    <p data-i18n="en">The clearest proof that deep prefix memory actually transfers comes from the four HotpotQA multi-hop questions where 1-pass inference fails and native 3-pass succeeds. Decoding in just 1 pass on top of the transplanted pass-3 cache, <strong><code>MoL-Hybrid-3</code> preserves all 4/4 multi-hop wins</strong>:</p>
+    <p data-i18n="zh">在 HotpotQA 的 120 题里，有 4 道题是原生一轮答错、原生三轮新答对的多跳题。把 Pass 3 缓存移植过去后，一轮解码的 MoL-Hybrid-3 将这 4 题全部保留了下来：</p>
+    <p data-i18n="en">Among the 120 HotpotQA questions, four multi-hop items fail at pass 1 and succeed at pass 3. With the transplanted pass-3 cache, single-pass MoL-Hybrid-3 preserves all four:</p>
 
     <div class="traj-box">
-      <div class="traj-head" data-i18n="zh">HotpotQA 真实样本 · 1 轮答错、3 轮想通、MoL-Hybrid-3 全部稳稳接住</div>
-      <div class="traj-head" data-i18n="en">HotpotQA cases · Pass-1 misses, Pass-3 solves, MoL-Hybrid-3 preserves 4/4</div>
       <div class="traj-row">
-        <div class="traj-tag">Case 58</div>
-        <div class="traj-val">Fixed-1: <span class="tok-muted">"Korean"</span> &nbsp;→&nbsp; Fixed-3 / MoL-Hybrid-3: <span class="tok-good">"Canadian"</span></div>
+        <div class="traj-tag">Hotpot #58</div>
+        <div class="traj-val">Fixed-1: "Korean" &nbsp;→&nbsp; Fixed-3 / MoL-Hybrid-3: <span class="tok-pick">"Canadian"</span></div>
       </div>
       <div class="traj-row">
-        <div class="traj-tag">Case 82</div>
-        <div class="traj-val">Fixed-1: <span class="tok-muted">"Yes"</span> &nbsp;→&nbsp; Fixed-3 / MoL-Hybrid-3: <span class="tok-good">"Talking Heads"</span></div>
+        <div class="traj-tag">Hotpot #82</div>
+        <div class="traj-val">Fixed-1: "Yes" &nbsp;→&nbsp; Fixed-3 / MoL-Hybrid-3: <span class="tok-pick">"Talking Heads"</span></div>
       </div>
       <div class="traj-row">
-        <div class="traj-tag">Case 94</div>
-        <div class="traj-val">Fixed-1: <span class="tok-muted">"Yes"</span> &nbsp;→&nbsp; Fixed-3 / MoL-Hybrid-3: <span class="tok-good">"No"</span></div>
+        <div class="traj-tag">Hotpot #94</div>
+        <div class="traj-val">Fixed-1: "Yes" &nbsp;→&nbsp; Fixed-3 / MoL-Hybrid-3: <span class="tok-pick">"No"</span></div>
       </div>
       <div class="traj-row">
-        <div class="traj-tag">Case 103</div>
-        <div class="traj-val">Fixed-1: <span class="tok-muted">"Dresden"</span> &nbsp;→&nbsp; Fixed-3 / MoL-Hybrid-3: <span class="tok-good">"The Battle of Dresden"</span></div>
+        <div class="traj-tag">Hotpot #103</div>
+        <div class="traj-val">Fixed-1: "Dresden" &nbsp;→&nbsp; Fixed-3 / MoL-Hybrid-3: <span class="tok-pick">"The Battle of Dresden"</span></div>
       </div>
     </div>
 
     <div class="ar-table-wrap">
-      <h4 data-i18n="zh">表 1 · 核心结果汇总</h4>
-      <h4 data-i18n="en">Table 1 · Summary of results</h4>
-      <p class="dek" data-i18n="zh">零训练、零权重改动，所有对比均在相同输入与解码设定下完成。</p>
-      <p class="dek" data-i18n="en">Zero training and zero weight edits across matched prompts and decoding settings.</p>
+      <h4 data-i18n="zh">表 1：MoL-Hybrid-3 汇总结果</h4>
+      <h4 data-i18n="en">Table 1: MoL-Hybrid-3 summary</h4>
+      <p class="dek" data-i18n="zh">所有对比均在相同输入与贪心解码设定下测得，首 token 与 Fixed-3 最大 logit 差为 0.0。</p>
+      <p class="dek" data-i18n="en">Matched prompts and greedy decoding throughout; first-token max logit difference vs. Fixed-3 is 0.0.</p>
       <table>
         <thead>
           <tr>
-            <th><span data-i18n="zh">评测集</span><span data-i18n="en">Benchmark</span></th>
+            <th><span data-i18n="zh">任务</span><span data-i18n="en">Task</span></th>
             <th class="n">Fixed-3</th>
             <th class="n">MoL-Hybrid-3</th>
-            <th class="n"><span data-i18n="zh">实测提速</span><span data-i18n="en">Speedup</span></th>
-            <th class="n"><span data-i18n="zh">缓存槽位</span><span data-i18n="en">Cache</span></th>
+            <th class="n"><span data-i18n="zh">速度</span><span data-i18n="en">Speedup</span></th>
+            <th class="n"><span data-i18n="zh">缓存</span><span data-i18n="en">Cache</span></th>
           </tr>
         </thead>
         <tbody>
           <tr class="hl">
             <td>Long CoT &amp; QA (4 suites)</td>
             <td class="n">613 ms/tok</td>
-            <td class="n">4/4 matched (280 ms/tok)</td>
+            <td class="n">280 ms/tok (4/4 matched)</td>
             <td class="n">2.19× decode</td>
             <td class="n">48L → 24L</td>
           </tr>
@@ -842,7 +759,7 @@ svg[data-mode="fixed"] .arch-fixed-only { display: block; }
           <tr class="hl">
             <td>HotpotQA (n=120, 10 tok)</td>
             <td class="n">F1 79.32%</td>
-            <td class="n">F1 79.44% (4/4 2-hop kept)</td>
+            <td class="n">F1 79.44% (4/4 kept)</td>
             <td class="n">1.41× E2E</td>
             <td class="n">48L → 24L</td>
           </tr>
@@ -850,13 +767,13 @@ svg[data-mode="fixed"] .arch-fixed-only { display: block; }
       </table>
     </div>
 
-    <h2 id="usage">
-      <span data-i18n="zh">拿来即用：几行代码接入你的 Inkling-2-Mini</span>
-      <span data-i18n="en">Quick start: Drop-in usage in a few lines</span>
+    <h2 id="recipe">
+      <span data-i18n="zh">完整 recipe</span>
+      <span data-i18n="en">The recipe</span>
     </h2>
 
-    <p data-i18n="zh">整个方案已经打包成轻量、即插即用的开源库 <a href="https://github.com/callmejie6/inkling-mol-hybrid"><code>inkling-mol-hybrid</code></a>，支持批处理贪心解码、采样解码以及单序列 Adaptive 置信度回退，并且自带完整的本地单元测试：</p>
-    <p data-i18n="en">Everything is packaged into the lightweight drop-in library <a href="https://github.com/callmejie6/inkling-mol-hybrid"><code>inkling-mol-hybrid</code></a>, supporting batched greedy/sampled decoding, adaptive fallback, and standalone CPU unit tests:</p>
+    <p data-i18n="zh">代码在 <a href="https://github.com/callmejie6/inkling-mol-hybrid">inkling-mol-hybrid</a>，不改动原模型权重，安装后直接传入已加载的 Inkling-2-Mini 即可使用：</p>
+    <p data-i18n="en">The implementation is packaged in <a href="https://github.com/callmejie6/inkling-mol-hybrid">inkling-mol-hybrid</a> and works directly with a standard Inkling-2-Mini checkpoint:</p>
 
 <pre><code>git clone https://github.com/callmejie6/inkling-mol-hybrid.git
 cd inkling-mol-hybrid
@@ -872,22 +789,22 @@ out = mol_hybrid_generate(
     decode_passes=1,
     max_new_tokens=128,
 )
-print(f"Cache: {out.cache_layers_before}L -> {out.cache_layers_after}L")</code></pre>
+print(out.cache_layers_before, "->", out.cache_layers_after)</code></pre>
 
-    <h3><span data-i18n="zh">参考文献与致谢</span><span data-i18n="en">References</span></h3>
+    <h3><span data-i18n="zh">参考文献</span><span data-i18n="en">References</span></h3>
     <ol class="refs">
       <li id="ref-molt">Zhu et al. (2026), <a href="https://arxiv.org/abs/2611.34923v1" target="_blank" rel="noopener">Mixture-of-Loops Transformer</a>, arXiv:2611.34923v1.</li>
       <li>Thinking Machines Lab, <a href="https://huggingface.co/thinkingmachines/TML-d24-varloop-research" target="_blank" rel="noopener">TML-d24-varloop-research (Inkling-2-Mini)</a>.</li>
     </ol>
 
-  </article>
+  </div>
 
   <footer class="ar-foot">
     <span>© 2026 callmejie6 · <a href="https://github.com/callmejie6/inkling-mol-hybrid/blob/main/LICENSE">MIT License</a></span>
     <div>
-      <a href="https://github.com/callmejie6/inkling-mol-hybrid">GitHub Repo ↗</a>
+      <a href="https://github.com/callmejie6/inkling-mol-hybrid">GitHub ↗</a>
       &nbsp;·&nbsp;
-      <a href="#top"><span data-i18n="zh">返回顶部 ↑</span><span data-i18n="en">Back to top ↑</span></a>
+      <a href="#top"><span data-i18n="zh">返回顶部 ↑</span><span data-i18n="en">Top ↑</span></a>
     </div>
   </footer>
 
@@ -909,20 +826,10 @@ try {
 
 const archSvg = document.getElementById('arch-svg');
 const archBtns = [...document.querySelectorAll('[data-arch]')];
-const archSubZh = document.getElementById('arch-sub');
-const archSubEn = document.getElementById('arch-sub-en');
 for (const b of archBtns) {
   b.addEventListener('click', () => {
-    const mode = b.dataset.arch;
-    archSvg.dataset.mode = mode;
+    archSvg.dataset.mode = b.dataset.arch;
     for (const x of archBtns) x.setAttribute('aria-pressed', String(x === b));
-    if (mode === 'hybrid') {
-      archSubZh.textContent = '当前视图：MoL-Hybrid-3 — 读题 3 轮后换芯裁半，写字每步只跑 24 层';
-      archSubEn.textContent = 'Viewing: MoL-Hybrid-3 — transplant pass 3 into pass 1, trim to 24 slots, decode in 24L/token';
-    } else {
-      archSubZh.textContent = '当前视图：原生 Fixed-3 — 读题与写字每步都跑 48 层，保留全部 48 个缓存槽位';
-      archSubEn.textContent = 'Viewing: Native Fixed-3 — 48 layers per token on both prefill and decode, 48 live slots';
-    }
   });
 }
 
