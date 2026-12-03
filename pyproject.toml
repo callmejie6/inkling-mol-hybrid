@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "inkling-mol-hybrid"
+version = "0.1.0"
+description = "Training-free cache transplantation and loop interventions for Inkling 2"
+authors = [{name = "callmejie6"}]
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = ["torch>=2.2", "transformers>=5.25.0"]
+
+[project.optional-dependencies]
+bench = ["datasets"]
+
+[tool.setuptools.packages.find]
+include = ["inkling_mol_hybrid*"]
