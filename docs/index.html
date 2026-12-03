@@ -5,7 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MoL-Hybrid-3：循环模型的深读题与浅解码 | inkling-mol-hybrid</title>
 <meta name="description" content="不改权重、不重训，通过移植深层缓存状态，让 Inkling-2-Mini 在三轮 prefill 之后用一轮完成解码。">
-<meta name="theme-color" content="#FFFFFF">
+<meta name="theme-color" content="#FFFFFF" id="meta-theme">
+<script>
+(() => {
+  try {
+    const saved = localStorage.getItem('inkling-blog-theme');
+    const dark = saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  } catch {
+    document.documentElement.dataset.theme = 'light';
+  }
+})();
+</script>
 <style>
 :root {
   --paper: #FFFFFF;
@@ -16,6 +27,8 @@
   --ink-3: #5F6368;
   --rule: #DADCE0;
   --rule-2: #E8EAED;
+  --bar-muted: #DADCE0;
+  --arrow-muted: #9AA0A6;
   --accent: #1A73E8;
   --link-line: rgba(26, 115, 232, 0.35);
   --mint: #D3E3FD;
@@ -30,6 +43,29 @@
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
   --gutter: clamp(20px, 4vw, 56px);
   color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --paper: #121316;
+  --paper-2: #1A1C21;
+  --paper-3: #24272E;
+  --ink: #E8EAED;
+  --ink-2: #BDC1C6;
+  --ink-3: #9AA0A6;
+  --rule: #353942;
+  --rule-2: #282C34;
+  --bar-muted: #3C4049;
+  --arrow-muted: #7B818B;
+  --accent: #8AB4F8;
+  --link-line: rgba(138, 180, 248, 0.38);
+  --mint: #1F3557;
+  --mint-2: #28446E;
+  --mint-ink: #D2E3FC;
+  --tint: #1A2B45;
+  --tint-ink: #A8C7FA;
+  --amber: #F6AD55;
+  --amber-bg: rgba(246, 173, 85, 0.11);
+  --amber-pill: rgba(246, 173, 85, 0.22);
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -80,8 +116,33 @@ html[data-lang="en"] [data-i18n="zh"] { display: none !important; }
   font-variant-numeric: tabular-nums;
 }
 
-.ar-lang {
+.ar-controls {
   margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.theme-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 5px 11px;
+  border: 0;
+  border-radius: 50px;
+  background: var(--paper-3);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.theme-btn:hover { color: var(--ink); }
+.theme-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.theme-btn svg { width: 14px; height: 14px; fill: currentColor; }
+:root[data-theme="dark"] .icon-moon,
+:root[data-theme="light"] .icon-sun { display: none; }
+
+.ar-lang {
   display: inline-flex;
   border-radius: 50px;
   background: var(--paper-3);
@@ -413,9 +474,17 @@ svg[data-mode="fixed"] .arch-fixed-only { display: block; }
 
     <div class="ar-eyebrow">
       <span>Dec 2026</span>
-      <div class="ar-lang" role="group" aria-label="Language">
-        <button type="button" data-set-lang="zh" aria-pressed="true">中文</button>
-        <button type="button" data-set-lang="en" aria-pressed="false">EN</button>
+      <div class="ar-controls">
+        <button type="button" class="theme-btn" id="theme-toggle" aria-label="Toggle dark mode" aria-pressed="false">
+          <svg class="icon-moon" viewBox="0 0 18 18" aria-hidden="true"><path d="M14.8 11.1A6.1 6.1 0 0 1 6.9 3.2a6.1 6.1 0 1 0 7.9 7.9Z"/></svg>
+          <svg class="icon-sun" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="3.6"/><path d="M9 1.5v2M9 14.5v2M1.5 9h2M14.5 9h2M3.7 3.7l1.4 1.4M12.9 12.9l1.4 1.4M14.3 3.7l-1.4 1.4M5.1 12.9l-1.4 1.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          <span class="theme-label" data-i18n="zh">深色</span>
+          <span class="theme-label-en" data-i18n="en">Dark</span>
+        </button>
+        <div class="ar-lang" role="group" aria-label="Language">
+          <button type="button" data-set-lang="zh" aria-pressed="true">中文</button>
+          <button type="button" data-set-lang="en" aria-pressed="false">EN</button>
+        </div>
       </div>
     </div>
 
@@ -428,7 +497,7 @@ svg[data-mode="fixed"] .arch-fixed-only { display: block; }
     <p class="ar-standfirst" data-i18n="en">A zero-training cache transplant that lets Inkling-2-Mini prefill in three loop passes and decode in one.</p>
 
     <div class="ar-authors">
-      <span class="av" aria-hidden="true">C</span>
+      <span class="ar-av" aria-hidden="true">C</span>
       <span data-i18n="zh">作者 <a href="https://github.com/callmejie6">callmejie6</a></span>
       <span data-i18n="en">By <a href="https://github.com/callmejie6">callmejie6</a></span>
     </div>
@@ -500,106 +569,106 @@ svg[data-mode="fixed"] .arch-fixed-only { display: block; }
         <svg id="arch-svg" viewBox="0 0 680 248" data-mode="hybrid" role="img" aria-label="MoL-Hybrid-3 cache transplant">
           <defs>
             <marker id="arr-blue" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
-              <path d="M0 1 L7 4 L0 7 Z" fill="#1A73E8"/>
+              <path d="M0 1 L7 4 L0 7 Z" fill="var(--accent)"/>
             </marker>
             <marker id="arr-grey" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
-              <path d="M0 1 L7 4 L0 7 Z" fill="#9AA0A6"/>
+              <path d="M0 1 L7 4 L0 7 Z" fill="var(--arrow-muted)"/>
             </marker>
           </defs>
 
-          <text x="10" y="18" font-size="11" font-weight="600" fill="#5F6368" font-family="ui-monospace, monospace">PREFILL (48L · 3 PASSES)</text>
-          <rect x="10" y="28" width="84" height="26" rx="4" fill="#F8F9FA" stroke="#DADCE0"/>
-          <text x="52" y="45" font-size="11" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">L0–L5</text>
-          <line x1="94" y1="41" x2="118" y2="41" stroke="#9AA0A6" stroke-width="1.3" marker-end="url(#arr-grey)"/>
+          <text x="10" y="18" font-size="11" font-weight="600" fill="var(--ink-3)" font-family="ui-monospace, monospace">PREFILL (48L · 3 PASSES)</text>
+          <rect x="10" y="28" width="84" height="26" rx="4" fill="var(--paper-2)" stroke="var(--rule)"/>
+          <text x="52" y="45" font-size="11" text-anchor="middle" fill="var(--ink-2)" font-family="ui-monospace, monospace">L0–L5</text>
+          <line x1="94" y1="41" x2="118" y2="41" stroke="var(--arrow-muted)" stroke-width="1.3" marker-end="url(#arr-grey)"/>
 
-          <rect x="120" y="28" width="118" height="26" rx="4" fill="#F8F9FA" stroke="#DADCE0"/>
-          <text x="179" y="45" font-size="11" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">Pass 1 (L6–17)</text>
-          <line x1="238" y1="41" x2="262" y2="41" stroke="#9AA0A6" stroke-width="1.3" marker-end="url(#arr-grey)"/>
+          <rect x="120" y="28" width="118" height="26" rx="4" fill="var(--paper-2)" stroke="var(--rule)"/>
+          <text x="179" y="45" font-size="11" text-anchor="middle" fill="var(--ink-2)" font-family="ui-monospace, monospace">Pass 1 (L6–17)</text>
+          <line x1="238" y1="41" x2="262" y2="41" stroke="var(--arrow-muted)" stroke-width="1.3" marker-end="url(#arr-grey)"/>
 
-          <rect x="264" y="28" width="118" height="26" rx="4" fill="#F8F9FA" stroke="#DADCE0"/>
-          <text x="323" y="45" font-size="11" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">Pass 2 (L6–17)</text>
-          <line x1="382" y1="41" x2="406" y2="41" stroke="#9AA0A6" stroke-width="1.3" marker-end="url(#arr-grey)"/>
+          <rect x="264" y="28" width="118" height="26" rx="4" fill="var(--paper-2)" stroke="var(--rule)"/>
+          <text x="323" y="45" font-size="11" text-anchor="middle" fill="var(--ink-2)" font-family="ui-monospace, monospace">Pass 2 (L6–17)</text>
+          <line x1="382" y1="41" x2="406" y2="41" stroke="var(--arrow-muted)" stroke-width="1.3" marker-end="url(#arr-grey)"/>
 
-          <rect x="408" y="28" width="126" height="26" rx="4" fill="#E8F0FE" stroke="#1A73E8" stroke-width="1.3"/>
-          <text x="471" y="45" font-size="11" text-anchor="middle" fill="#0B57D0" font-weight="600" font-family="ui-monospace, monospace">Pass 3 (L6–17)</text>
-          <line x1="534" y1="41" x2="558" y2="41" stroke="#9AA0A6" stroke-width="1.3" marker-end="url(#arr-grey)"/>
+          <rect x="408" y="28" width="126" height="26" rx="4" fill="var(--tint)" stroke="var(--accent)" stroke-width="1.3"/>
+          <text x="471" y="45" font-size="11" text-anchor="middle" fill="var(--tint-ink)" font-weight="600" font-family="ui-monospace, monospace">Pass 3 (L6–17)</text>
+          <line x1="534" y1="41" x2="558" y2="41" stroke="var(--arrow-muted)" stroke-width="1.3" marker-end="url(#arr-grey)"/>
 
-          <rect x="560" y="28" width="110" height="26" rx="4" fill="#F8F9FA" stroke="#DADCE0"/>
-          <text x="615" y="45" font-size="11" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">L18–L23</text>
+          <rect x="560" y="28" width="110" height="26" rx="4" fill="var(--paper-2)" stroke="var(--rule)"/>
+          <text x="615" y="45" font-size="11" text-anchor="middle" fill="var(--ink-2)" font-family="ui-monospace, monospace">L18–L23</text>
 
-          <text x="10" y="79" font-size="11" font-weight="600" fill="#5F6368" font-family="ui-monospace, monospace">CACHE AFTER PREFILL (48 SLOTS)</text>
+          <text x="10" y="79" font-size="11" font-weight="600" fill="var(--ink-3)" font-family="ui-monospace, monospace">CACHE AFTER PREFILL (48 SLOTS)</text>
 
-          <rect x="10" y="88" width="76" height="23" rx="3" fill="#F8F9FA" stroke="#DADCE0"/>
-          <text x="48" y="103" font-size="10.5" text-anchor="middle" fill="#5F6368" font-family="ui-monospace, monospace">0..5 Pre</text>
+          <rect x="10" y="88" width="76" height="23" rx="3" fill="var(--paper-2)" stroke="var(--rule)"/>
+          <text x="48" y="103" font-size="10.5" text-anchor="middle" fill="var(--ink-3)" font-family="ui-monospace, monospace">0..5 Pre</text>
 
-          <rect x="90" y="88" width="154" height="23" rx="3" fill="#F8F9FA" stroke="#DADCE0"/>
-          <text x="167" y="103" font-size="10.5" text-anchor="middle" fill="#5F6368" font-family="ui-monospace, monospace">6..17 Pass 1</text>
+          <rect x="90" y="88" width="154" height="23" rx="3" fill="var(--paper-2)" stroke="var(--rule)"/>
+          <text x="167" y="103" font-size="10.5" text-anchor="middle" fill="var(--ink-3)" font-family="ui-monospace, monospace">6..17 Pass 1</text>
 
-          <rect x="248" y="88" width="84" height="23" rx="3" fill="#F8F9FA" stroke="#DADCE0"/>
-          <text x="290" y="103" font-size="10.5" text-anchor="middle" fill="#5F6368" font-family="ui-monospace, monospace">18..23 Post</text>
+          <rect x="248" y="88" width="84" height="23" rx="3" fill="var(--paper-2)" stroke="var(--rule)"/>
+          <text x="290" y="103" font-size="10.5" text-anchor="middle" fill="var(--ink-3)" font-family="ui-monospace, monospace">18..23 Post</text>
 
-          <rect x="336" y="88" width="154" height="23" rx="3" fill="#F8F9FA" stroke="#DADCE0"/>
-          <text x="413" y="103" font-size="10.5" text-anchor="middle" fill="#5F6368" font-family="ui-monospace, monospace">24..35 Pass 2</text>
+          <rect x="336" y="88" width="154" height="23" rx="3" fill="var(--paper-2)" stroke="var(--rule)"/>
+          <text x="413" y="103" font-size="10.5" text-anchor="middle" fill="var(--ink-3)" font-family="ui-monospace, monospace">24..35 Pass 2</text>
 
-          <rect x="494" y="88" width="176" height="23" rx="3" fill="#E8F0FE" stroke="#1A73E8" stroke-width="1.3"/>
-          <text x="582" y="103" font-size="10.5" text-anchor="middle" fill="#0B57D0" font-weight="600" font-family="ui-monospace, monospace">36..47 Pass 3 (KV + 4 conv)</text>
+          <rect x="494" y="88" width="176" height="23" rx="3" fill="var(--tint)" stroke="var(--accent)" stroke-width="1.3"/>
+          <text x="582" y="103" font-size="10.5" text-anchor="middle" fill="var(--tint-ink)" font-weight="600" font-family="ui-monospace, monospace">36..47 Pass 3 (KV + 4 conv)</text>
 
           <g class="arch-hybrid-only">
-            <path d="M582 111 C582 138, 167 116, 167 147" fill="none" stroke="#1A73E8" stroke-width="1.8" marker-end="url(#arr-blue)"/>
-            <text x="392" y="131" font-size="11" text-anchor="middle" fill="#0B57D0" font-weight="600" font-family="ui-monospace, monospace">cache.layers[6:18] = cache.layers[36:48]</text>
+            <path d="M582 111 C582 138, 167 116, 167 147" fill="none" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#arr-blue)"/>
+            <text x="392" y="131" font-size="11" text-anchor="middle" fill="var(--tint-ink)" font-weight="600" font-family="ui-monospace, monospace">cache.layers[6:18] = cache.layers[36:48]</text>
 
-            <rect x="10" y="150" width="76" height="23" rx="3" fill="#F8F9FA" stroke="#DADCE0"/>
-            <text x="48" y="165" font-size="10.5" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">0..5 Pre</text>
+            <rect x="10" y="150" width="76" height="23" rx="3" fill="var(--paper-2)" stroke="var(--rule)"/>
+            <text x="48" y="165" font-size="10.5" text-anchor="middle" fill="var(--ink-2)" font-family="ui-monospace, monospace">0..5 Pre</text>
 
-            <rect x="90" y="150" width="154" height="23" rx="3" fill="#D3E3FD" stroke="#1A73E8" stroke-width="1.3"/>
-            <text x="167" y="165" font-size="10.5" text-anchor="middle" fill="#041E49" font-weight="600" font-family="ui-monospace, monospace">6..17 Pass 3 cache</text>
+            <rect x="90" y="150" width="154" height="23" rx="3" fill="var(--mint)" stroke="var(--accent)" stroke-width="1.3"/>
+            <text x="167" y="165" font-size="10.5" text-anchor="middle" fill="var(--mint-ink)" font-weight="600" font-family="ui-monospace, monospace">6..17 Pass 3 cache</text>
 
-            <rect x="248" y="150" width="84" height="23" rx="3" fill="#F8F9FA" stroke="#DADCE0"/>
-            <text x="290" y="165" font-size="10.5" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">18..23 Post</text>
+            <rect x="248" y="150" width="84" height="23" rx="3" fill="var(--paper-2)" stroke="var(--rule)"/>
+            <text x="290" y="165" font-size="10.5" text-anchor="middle" fill="var(--ink-2)" font-family="ui-monospace, monospace">18..23 Post</text>
 
-            <rect x="336" y="150" width="334" height="23" rx="3" fill="#F8F9FA" stroke="#DADCE0" stroke-dasharray="4 3"/>
-            <text x="503" y="165" font-size="10.5" text-anchor="middle" fill="#80868B" font-family="ui-monospace, monospace">24..47 trimmed (24 slots kept)</text>
+            <rect x="336" y="150" width="334" height="23" rx="3" fill="var(--paper-2)" stroke="var(--rule)" stroke-dasharray="4 3"/>
+            <text x="503" y="165" font-size="10.5" text-anchor="middle" fill="var(--ink-3)" font-family="ui-monospace, monospace">24..47 trimmed (24 slots kept)</text>
 
-            <line x1="10" y1="189" x2="670" y2="189" stroke="#E8EAED"/>
-            <text x="10" y="207" font-size="11" font-weight="600" fill="#1A73E8" font-family="ui-monospace, monospace">DECODE (24L / TOKEN · 1 PASS)</text>
+            <line x1="10" y1="189" x2="670" y2="189" stroke="var(--rule-2)"/>
+            <text x="10" y="207" font-size="11" font-weight="600" fill="var(--accent)" font-family="ui-monospace, monospace">DECODE (24L / TOKEN · 1 PASS)</text>
 
-            <rect x="10" y="216" width="84" height="26" rx="4" fill="#F8F9FA" stroke="#DADCE0"/>
-            <text x="52" y="233" font-size="11" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">L0–L5</text>
-            <line x1="94" y1="229" x2="118" y2="229" stroke="#1A73E8" stroke-width="1.4" marker-end="url(#arr-blue)"/>
+            <rect x="10" y="216" width="84" height="26" rx="4" fill="var(--paper-2)" stroke="var(--rule)"/>
+            <text x="52" y="233" font-size="11" text-anchor="middle" fill="var(--ink-2)" font-family="ui-monospace, monospace">L0–L5</text>
+            <line x1="94" y1="229" x2="118" y2="229" stroke="var(--accent)" stroke-width="1.4" marker-end="url(#arr-blue)"/>
 
-            <rect x="120" y="216" width="176" height="26" rx="4" fill="#E8F0FE" stroke="#1A73E8" stroke-width="1.3"/>
-            <text x="208" y="233" font-size="11" text-anchor="middle" fill="#0B57D0" font-weight="600" font-family="ui-monospace, monospace">Pass 1 (reads Pass-3 KV)</text>
-            <line x1="296" y1="229" x2="320" y2="229" stroke="#1A73E8" stroke-width="1.4" marker-end="url(#arr-blue)"/>
+            <rect x="120" y="216" width="176" height="26" rx="4" fill="var(--tint)" stroke="var(--accent)" stroke-width="1.3"/>
+            <text x="208" y="233" font-size="11" text-anchor="middle" fill="var(--tint-ink)" font-weight="600" font-family="ui-monospace, monospace">Pass 1 (reads Pass-3 KV)</text>
+            <line x1="296" y1="229" x2="320" y2="229" stroke="var(--accent)" stroke-width="1.4" marker-end="url(#arr-blue)"/>
 
-            <rect x="322" y="216" width="96" height="26" rx="4" fill="#F8F9FA" stroke="#DADCE0"/>
-            <text x="370" y="233" font-size="11" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">L18–L23</text>
+            <rect x="322" y="216" width="96" height="26" rx="4" fill="var(--paper-2)" stroke="var(--rule)"/>
+            <text x="370" y="233" font-size="11" text-anchor="middle" fill="var(--ink-2)" font-family="ui-monospace, monospace">L18–L23</text>
           </g>
 
           <g class="arch-fixed-only">
-            <rect x="10" y="150" width="660" height="23" rx="3" fill="#F8F9FA" stroke="#DADCE0"/>
-            <text x="340" y="165" font-size="10.5" text-anchor="middle" fill="#5F6368" font-family="ui-monospace, monospace">0..47 unchanged (48 slots updated on every token)</text>
+            <rect x="10" y="150" width="660" height="23" rx="3" fill="var(--paper-2)" stroke="var(--rule)"/>
+            <text x="340" y="165" font-size="10.5" text-anchor="middle" fill="var(--ink-3)" font-family="ui-monospace, monospace">0..47 unchanged (48 slots updated on every token)</text>
 
-            <line x1="10" y1="189" x2="670" y2="189" stroke="#E8EAED"/>
-            <text x="10" y="207" font-size="11" font-weight="600" fill="#5F6368" font-family="ui-monospace, monospace">DECODE (48L / TOKEN · 3 PASSES)</text>
+            <line x1="10" y1="189" x2="670" y2="189" stroke="var(--rule-2)"/>
+            <text x="10" y="207" font-size="11" font-weight="600" fill="var(--ink-3)" font-family="ui-monospace, monospace">DECODE (48L / TOKEN · 3 PASSES)</text>
 
-            <rect x="10" y="216" width="84" height="26" rx="4" fill="#F8F9FA" stroke="#DADCE0"/>
-            <text x="52" y="233" font-size="11" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">L0–L5</text>
-            <line x1="94" y1="229" x2="118" y2="229" stroke="#9AA0A6" stroke-width="1.3" marker-end="url(#arr-grey)"/>
+            <rect x="10" y="216" width="84" height="26" rx="4" fill="var(--paper-2)" stroke="var(--rule)"/>
+            <text x="52" y="233" font-size="11" text-anchor="middle" fill="var(--ink-2)" font-family="ui-monospace, monospace">L0–L5</text>
+            <line x1="94" y1="229" x2="118" y2="229" stroke="var(--arrow-muted)" stroke-width="1.3" marker-end="url(#arr-grey)"/>
 
-            <rect x="120" y="216" width="118" height="26" rx="4" fill="#F8F9FA" stroke="#DADCE0"/>
-            <text x="179" y="233" font-size="11" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">Pass 1 (L6–17)</text>
-            <line x1="238" y1="229" x2="262" y2="229" stroke="#9AA0A6" stroke-width="1.3" marker-end="url(#arr-grey)"/>
+            <rect x="120" y="216" width="118" height="26" rx="4" fill="var(--paper-2)" stroke="var(--rule)"/>
+            <text x="179" y="233" font-size="11" text-anchor="middle" fill="var(--ink-2)" font-family="ui-monospace, monospace">Pass 1 (L6–17)</text>
+            <line x1="238" y1="229" x2="262" y2="229" stroke="var(--arrow-muted)" stroke-width="1.3" marker-end="url(#arr-grey)"/>
 
-            <rect x="264" y="216" width="118" height="26" rx="4" fill="#F8F9FA" stroke="#DADCE0"/>
-            <text x="323" y="233" font-size="11" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">Pass 2 (L6–17)</text>
-            <line x1="382" y1="229" x2="406" y2="229" stroke="#9AA0A6" stroke-width="1.3" marker-end="url(#arr-grey)"/>
+            <rect x="264" y="216" width="118" height="26" rx="4" fill="var(--paper-2)" stroke="var(--rule)"/>
+            <text x="323" y="233" font-size="11" text-anchor="middle" fill="var(--ink-2)" font-family="ui-monospace, monospace">Pass 2 (L6–17)</text>
+            <line x1="382" y1="229" x2="406" y2="229" stroke="var(--arrow-muted)" stroke-width="1.3" marker-end="url(#arr-grey)"/>
 
-            <rect x="408" y="216" width="118" height="26" rx="4" fill="#F8F9FA" stroke="#DADCE0"/>
-            <text x="467" y="233" font-size="11" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">Pass 3 (L6–17)</text>
-            <line x1="526" y1="229" x2="550" y2="229" stroke="#9AA0A6" stroke-width="1.3" marker-end="url(#arr-grey)"/>
+            <rect x="408" y="216" width="118" height="26" rx="4" fill="var(--paper-2)" stroke="var(--rule)"/>
+            <text x="467" y="233" font-size="11" text-anchor="middle" fill="var(--ink-2)" font-family="ui-monospace, monospace">Pass 3 (L6–17)</text>
+            <line x1="526" y1="229" x2="550" y2="229" stroke="var(--arrow-muted)" stroke-width="1.3" marker-end="url(#arr-grey)"/>
 
-            <rect x="552" y="216" width="118" height="26" rx="4" fill="#F8F9FA" stroke="#DADCE0"/>
-            <text x="611" y="233" font-size="11" text-anchor="middle" fill="#3C4043" font-family="ui-monospace, monospace">L18–L23</text>
+            <rect x="552" y="216" width="118" height="26" rx="4" fill="var(--paper-2)" stroke="var(--rule)"/>
+            <text x="611" y="233" font-size="11" text-anchor="middle" fill="var(--ink-2)" font-family="ui-monospace, monospace">L18–L23</text>
           </g>
         </svg>
       </div>
@@ -644,59 +713,59 @@ svg[data-mode="fixed"] .arch-fixed-only { display: block; }
 
       <div id="panel-speed" role="tabpanel" class="fig-box">
         <svg viewBox="0 0 680 186" role="img" aria-label="Speedup relative to Fixed-3">
-          <line x1="184" y1="22" x2="184" y2="162" stroke="#DADCE0"/>
-          <line x1="354" y1="22" x2="354" y2="162" stroke="#E8EAED" stroke-dasharray="3 3"/>
-          <line x1="524" y1="22" x2="524" y2="162" stroke="#E8EAED" stroke-dasharray="3 3"/>
-          <text x="184" y="177" font-size="10.5" text-anchor="middle" fill="#5F6368" font-family="ui-monospace, monospace">0×</text>
-          <text x="354" y="177" font-size="10.5" text-anchor="middle" fill="#5F6368" font-family="ui-monospace, monospace">1.0× (Fixed-3)</text>
-          <text x="524" y="177" font-size="10.5" text-anchor="middle" fill="#5F6368" font-family="ui-monospace, monospace">2.0×</text>
+          <line x1="184" y1="22" x2="184" y2="162" stroke="var(--rule)"/>
+          <line x1="354" y1="22" x2="354" y2="162" stroke="var(--rule-2)" stroke-dasharray="3 3"/>
+          <line x1="524" y1="22" x2="524" y2="162" stroke="var(--rule-2)" stroke-dasharray="3 3"/>
+          <text x="184" y="177" font-size="10.5" text-anchor="middle" fill="var(--ink-3)" font-family="ui-monospace, monospace">0×</text>
+          <text x="354" y="177" font-size="10.5" text-anchor="middle" fill="var(--ink-3)" font-family="ui-monospace, monospace">1.0× (Fixed-3)</text>
+          <text x="524" y="177" font-size="10.5" text-anchor="middle" fill="var(--ink-3)" font-family="ui-monospace, monospace">2.0×</text>
 
-          <text x="10" y="46" font-size="12.5" font-weight="600" fill="#202124">CoT Decode</text>
-          <text x="10" y="61" font-size="10.5" fill="#5F6368">613 → 280 ms/tok</text>
-          <rect x="184" y="34" width="170" height="11" rx="2" fill="#DADCE0"/>
-          <rect x="184" y="49" width="372.3" height="13" rx="2" fill="#1A73E8"/>
-          <text x="564" y="60" font-size="12" font-weight="600" fill="#1A73E8" font-family="ui-monospace, monospace">2.19×</text>
+          <text x="10" y="46" font-size="12.5" font-weight="600" fill="var(--ink)">CoT Decode</text>
+          <text x="10" y="61" font-size="10.5" fill="var(--ink-3)">613 → 280 ms/tok</text>
+          <rect x="184" y="34" width="170" height="11" rx="2" fill="var(--bar-muted)"/>
+          <rect x="184" y="49" width="372.3" height="13" rx="2" fill="var(--accent)"/>
+          <text x="564" y="60" font-size="12" font-weight="600" fill="var(--accent)" font-family="ui-monospace, monospace">2.19×</text>
 
-          <text x="10" y="96" font-size="12.5" font-weight="600" fill="#202124">TriviaQA (n=160)</text>
-          <text x="10" y="111" font-size="10.5" fill="#5F6368">242.2s → 146.8s</text>
-          <rect x="184" y="84" width="170" height="11" rx="2" fill="#DADCE0"/>
-          <rect x="184" y="99" width="280.5" height="13" rx="2" fill="#1A73E8"/>
-          <text x="472" y="110" font-size="12" font-weight="600" fill="#1A73E8" font-family="ui-monospace, monospace">1.65×</text>
+          <text x="10" y="96" font-size="12.5" font-weight="600" fill="var(--ink)">TriviaQA (n=160)</text>
+          <text x="10" y="111" font-size="10.5" fill="var(--ink-3)">242.2s → 146.8s</text>
+          <rect x="184" y="84" width="170" height="11" rx="2" fill="var(--bar-muted)"/>
+          <rect x="184" y="99" width="280.5" height="13" rx="2" fill="var(--accent)"/>
+          <text x="472" y="110" font-size="12" font-weight="600" fill="var(--accent)" font-family="ui-monospace, monospace">1.65×</text>
 
-          <text x="10" y="146" font-size="12.5" font-weight="600" fill="#202124">HotpotQA (n=120)</text>
-          <text x="10" y="161" font-size="10.5" fill="#5F6368">246.6s → 174.7s</text>
-          <rect x="184" y="134" width="170" height="11" rx="2" fill="#DADCE0"/>
-          <rect x="184" y="149" width="239.7" height="13" rx="2" fill="#1A73E8"/>
-          <text x="431" y="160" font-size="12" font-weight="600" fill="#1A73E8" font-family="ui-monospace, monospace">1.41×</text>
+          <text x="10" y="146" font-size="12.5" font-weight="600" fill="var(--ink)">HotpotQA (n=120)</text>
+          <text x="10" y="161" font-size="10.5" fill="var(--ink-3)">246.6s → 174.7s</text>
+          <rect x="184" y="134" width="170" height="11" rx="2" fill="var(--bar-muted)"/>
+          <rect x="184" y="149" width="239.7" height="13" rx="2" fill="var(--accent)"/>
+          <text x="431" y="160" font-size="12" font-weight="600" fill="var(--accent)" font-family="ui-monospace, monospace">1.41×</text>
         </svg>
       </div>
 
       <div id="panel-f1" role="tabpanel" class="fig-box" hidden>
         <svg viewBox="0 0 680 186" role="img" aria-label="Quality parity vs Fixed-3">
-          <line x1="184" y1="22" x2="184" y2="162" stroke="#DADCE0"/>
-          <line x1="394" y1="22" x2="394" y2="162" stroke="#E8EAED" stroke-dasharray="3 3"/>
-          <line x1="604" y1="22" x2="604" y2="162" stroke="#E8EAED" stroke-dasharray="3 3"/>
-          <text x="184" y="177" font-size="10.5" text-anchor="middle" fill="#5F6368" font-family="ui-monospace, monospace">0%</text>
-          <text x="394" y="177" font-size="10.5" text-anchor="middle" fill="#5F6368" font-family="ui-monospace, monospace">50%</text>
-          <text x="604" y="177" font-size="10.5" text-anchor="middle" fill="#5F6368" font-family="ui-monospace, monospace">100%</text>
+          <line x1="184" y1="22" x2="184" y2="162" stroke="var(--rule)"/>
+          <line x1="394" y1="22" x2="394" y2="162" stroke="var(--rule-2)" stroke-dasharray="3 3"/>
+          <line x1="604" y1="22" x2="604" y2="162" stroke="var(--rule-2)" stroke-dasharray="3 3"/>
+          <text x="184" y="177" font-size="10.5" text-anchor="middle" fill="var(--ink-3)" font-family="ui-monospace, monospace">0%</text>
+          <text x="394" y="177" font-size="10.5" text-anchor="middle" fill="var(--ink-3)" font-family="ui-monospace, monospace">50%</text>
+          <text x="604" y="177" font-size="10.5" text-anchor="middle" fill="var(--ink-3)" font-family="ui-monospace, monospace">100%</text>
 
-          <text x="10" y="46" font-size="12.5" font-weight="600" fill="#202124">CoT Suite (8/8)</text>
-          <text x="10" y="61" font-size="10.5" fill="#5F6368">Exact match</text>
-          <rect x="184" y="34" width="420" height="11" rx="2" fill="#DADCE0"/>
-          <rect x="184" y="49" width="420" height="13" rx="2" fill="#1A73E8"/>
-          <text x="612" y="60" font-size="12" font-weight="600" fill="#1A73E8" font-family="ui-monospace, monospace">100%</text>
+          <text x="10" y="46" font-size="12.5" font-weight="600" fill="var(--ink)">CoT Suite (8/8)</text>
+          <text x="10" y="61" font-size="10.5" fill="var(--ink-3)">Exact match</text>
+          <rect x="184" y="34" width="420" height="11" rx="2" fill="var(--bar-muted)"/>
+          <rect x="184" y="49" width="420" height="13" rx="2" fill="var(--accent)"/>
+          <text x="612" y="60" font-size="12" font-weight="600" fill="var(--accent)" font-family="ui-monospace, monospace">100%</text>
 
-          <text x="10" y="96" font-size="12.5" font-weight="600" fill="#202124">HotpotQA F1</text>
-          <text x="10" y="111" font-size="10.5" fill="#5F6368">79.32% vs 79.44%</text>
-          <rect x="184" y="84" width="333.1" height="11" rx="2" fill="#DADCE0"/>
-          <rect x="184" y="99" width="333.6" height="13" rx="2" fill="#1A73E8"/>
-          <text x="525" y="110" font-size="12" font-weight="600" fill="#1A73E8" font-family="ui-monospace, monospace">79.44%</text>
+          <text x="10" y="96" font-size="12.5" font-weight="600" fill="var(--ink)">HotpotQA F1</text>
+          <text x="10" y="111" font-size="10.5" fill="var(--ink-3)">79.32% vs 79.44%</text>
+          <rect x="184" y="84" width="333.1" height="11" rx="2" fill="var(--bar-muted)"/>
+          <rect x="184" y="99" width="333.6" height="13" rx="2" fill="var(--accent)"/>
+          <text x="525" y="110" font-size="12" font-weight="600" fill="var(--accent)" font-family="ui-monospace, monospace">79.44%</text>
 
-          <text x="10" y="146" font-size="12.5" font-weight="600" fill="#202124">TriviaQA F1</text>
-          <text x="10" y="161" font-size="10.5" fill="#5F6368">34.29% vs 35.26%</text>
-          <rect x="184" y="134" width="144.0" height="11" rx="2" fill="#DADCE0"/>
-          <rect x="184" y="149" width="148.1" height="13" rx="2" fill="#1A73E8"/>
-          <text x="340" y="160" font-size="12" font-weight="600" fill="#1A73E8" font-family="ui-monospace, monospace">35.26%</text>
+          <text x="10" y="146" font-size="12.5" font-weight="600" fill="var(--ink)">TriviaQA F1</text>
+          <text x="10" y="161" font-size="10.5" fill="var(--ink-3)">34.29% vs 35.26%</text>
+          <rect x="184" y="134" width="144.0" height="11" rx="2" fill="var(--bar-muted)"/>
+          <rect x="184" y="149" width="148.1" height="13" rx="2" fill="var(--accent)"/>
+          <text x="340" y="160" font-size="12" font-weight="600" fill="var(--accent)" font-family="ui-monospace, monospace">35.26%</text>
         </svg>
       </div>
 
@@ -811,6 +880,32 @@ print(out.cache_layers_before, "->", out.cache_layers_after)</code></pre>
 </main>
 <script>
 const htmlEl = document.documentElement;
+const themeBtn = document.getElementById('theme-toggle');
+const metaTheme = document.getElementById('meta-theme');
+const themeLblZh = themeBtn.querySelector('.theme-label');
+const themeLblEn = themeBtn.querySelector('.theme-label-en');
+function syncTheme() {
+  const dark = htmlEl.dataset.theme === 'dark';
+  themeBtn.setAttribute('aria-pressed', String(dark));
+  themeLblZh.textContent = dark ? '浅色' : '深色';
+  themeLblEn.textContent = dark ? 'Light' : 'Dark';
+  if (metaTheme) metaTheme.setAttribute('content', dark ? '#121316' : '#FFFFFF');
+}
+syncTheme();
+themeBtn.addEventListener('click', () => {
+  htmlEl.dataset.theme = htmlEl.dataset.theme === 'dark' ? 'light' : 'dark';
+  syncTheme();
+  try { localStorage.setItem('inkling-blog-theme', htmlEl.dataset.theme); } catch {}
+});
+const colorSchemeMq = matchMedia('(prefers-color-scheme: dark)');
+if (colorSchemeMq.addEventListener) {
+  colorSchemeMq.addEventListener('change', (e) => {
+    try { if (localStorage.getItem('inkling-blog-theme')) return; } catch {}
+    htmlEl.dataset.theme = e.matches ? 'dark' : 'light';
+    syncTheme();
+  });
+}
+
 const langBtns = [...document.querySelectorAll('[data-set-lang]')];
 function setLang(lang) {
   htmlEl.dataset.lang = lang;
