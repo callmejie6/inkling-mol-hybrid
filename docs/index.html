@@ -202,7 +202,7 @@ footer h2 { font: 650 15px var(--sans); color: var(--ink); letter-spacing: norma
       <div><dt>首 Token 最大 Logit 误差</dt><dd>0.0</dd></div>
     </dl>
     <nav class="contents" aria-label="文章目录">
-      <a href="#cache"><span>01</span>缓存换芯</a><a href="#bench"><span>02</span>公开基准</a><a href="#dynamics"><span>03</span>循环动力学</a><a href="#jumper"><span>04</span>不动点跳跃器</a>
+      <a href="#cache"><span>01</span>缓存换芯</a><a href="#bench"><span>02</span>公开基准</a><a href="#dynamics"><span>03</span>循环动力学</a>
     </nav>
   </header>
 
@@ -571,84 +571,6 @@ sequences = result.sequences</code></pre>
       <figcaption><strong>来源：</strong>Exp R1；Exp T1b（24 条样本）。虚线跨过未发布测点，不给 p6 或 p7 补造残差；AA345 方点表示 5 轮预算。左图纵轴从 200 起。</figcaption>
     </figure>
     <p class="prose">我们用第 3、4、5 轮的状态做 Anderson 混合（AA345），不增加生成侧的原生前向。再用独立的原生循环算子检查候选状态：<strong>AA345 的全态残差为 0.04768，低于原生 Pass 8 的 0.05271</strong>。这是局部几何测量，不意味着模型已收敛，也不等同于答对更多题。</p>
-  </section>
-
-  <section class="chapter" id="jumper" aria-labelledby="jumper-heading">
-    <header class="chapter-header"><p class="eyebrow">04 / NEXT</p><h2 id="jumper-heading">下一步：用 1.03M 参数跳过几轮迭代</h2></header>
-    <p class="prose">Exp U 是独立的训练实验，不是 Hybrid 的前置依赖。这个低秩 Jumper 用前两轮状态预测第五轮；联合预测隐藏态 <code>h</code> 和循环边界状态 <code>lbs</code>。在 LRE240 的严格非空口径里，只预测 <code>h</code> 与 p2 同为 57 题；联合预测是 60 题，接近原生 p5 的 61 题。</p>
-    <figure class="figure" aria-labelledby="fig4-title">
-      <header class="figure-head"><span class="fig-id">FIG. 04</span><h3 id="fig4-title">同一个跳跃器，两条证据</h3></header>
-      <div class="controls" role="tablist" aria-label="跳跃器证据" data-tabs hidden>
-        <button type="button" role="tab" id="jumper-score" aria-controls="panel-score" aria-selected="true">首 Token 命中</button>
-        <button type="button" role="tab" id="jumper-geometry" aria-controls="panel-geometry" aria-selected="false" tabindex="-1">原生残差校验</button>
-      </div>
-      <div class="single-plot" role="tabpanel" id="panel-score" aria-labelledby="jumper-score" tabindex="0">
-        <p class="plot-kicker"><strong>LRE240</strong> · 严格非空首 Token 前缀命中数</p>
-        <svg viewBox="0 0 344 164" role="img" aria-labelledby="jumper-score-chart-alt">
-<title id="jumper-score-chart-alt">LRE240 严格非空首 token 前缀命中（总计 240 题）：p1 48，p2 57，h_only 57，h + lbs Jumper 60，p5 61，linear_extrap 53</title>
-<line x1="114.0" y1="20" x2="114.0" y2="163" class="grid"/>
-<text x="114.0" y="13" font-size="10" text-anchor="middle" class="svg-muted">0</text>
-<line x1="167.14" y1="20" x2="167.14" y2="163" class="grid"/>
-<text x="167.14" y="13" font-size="10" text-anchor="middle" class="svg-muted">20</text>
-<line x1="220.29" y1="20" x2="220.29" y2="163" class="grid"/>
-<text x="220.29" y="13" font-size="10" text-anchor="middle" class="svg-muted">40</text>
-<line x1="273.43" y1="20" x2="273.43" y2="163" class="grid"/>
-<text x="273.43" y="13" font-size="10" text-anchor="middle" class="svg-muted">60</text>
-<text x="2" y="38" class="svg-mono">p1</text>
-<rect x="114" y="27" width="127.54" height="12" rx="2" class="native"/>
-<text x="247.54" y="38">48</text>
-<text x="2" y="61" class="svg-mono">p2</text>
-<rect x="114" y="50" width="151.46" height="12" rx="2" class="native"/>
-<text x="271.46" y="61">57</text>
-<text x="2" y="84" class="svg-mono">h_only</text>
-<rect x="114" y="73" width="151.46" height="12" rx="2" class="native"/>
-<text x="271.46" y="84">57</text>
-<text x="2" y="107" class="svg-mono">h + lbs Jumper</text>
-<rect x="114" y="96" width="159.43" height="12" rx="2" class="accent"/>
-<text x="279.43" y="107" class="svg-accent">60</text>
-<text x="2" y="130" class="svg-mono">p5</text>
-<rect x="114" y="119" width="162.09" height="12" rx="2" class="native"/>
-<text x="282.09" y="130">61</text>
-<text x="2" y="153" class="svg-mono">linear_extrap</text>
-<rect x="114" y="142" width="140.83" height="12" rx="2" class="native"/>
-<text x="260.83" y="153">53</text>
-      </svg>
-        <p class="chart-note">预测去掉首尾空白并做大小写折叠；必须非空，且为任一参考答案的前缀，最短为 3 字符或参考答案长度（取较短值）。不以原脚本的 token ID 命中字段作为加分条件。</p>
-      </div>
-      <div class="single-plot" role="tabpanel" id="panel-geometry" aria-labelledby="jumper-geometry" tabindex="0" hidden>
-        <p class="plot-kicker"><strong>均值</strong> · 最后一个有效 token 的原生 <span class="mono">h</span> 残差</p>
-        <svg viewBox="0 0 344 126" role="img" aria-labelledby="jumper-geometry-chart-alt">
-<title id="jumper-geometry-chart-alt">原生 p2 对 h + lbs Jumper 的平均残差：Sub67，0.366 对 0.159；twohop30，0.412 对 0.221</title>
-<line x1="102.0" y1="20" x2="102.0" y2="125" class="grid"/>
-<text x="102.0" y="13" font-size="10" text-anchor="middle" class="svg-muted">0</text>
-<line x1="144.22" y1="20" x2="144.22" y2="125" class="grid"/>
-<text x="144.22" y="13" font-size="10" text-anchor="middle" class="svg-muted">0.1</text>
-<line x1="186.44" y1="20" x2="186.44" y2="125" class="grid"/>
-<text x="186.44" y="13" font-size="10" text-anchor="middle" class="svg-muted">0.2</text>
-<line x1="228.67" y1="20" x2="228.67" y2="125" class="grid"/>
-<text x="228.67" y="13" font-size="10" text-anchor="middle" class="svg-muted">0.3</text>
-<line x1="270.89" y1="20" x2="270.89" y2="125" class="grid"/>
-<text x="270.89" y="13" font-size="10" text-anchor="middle" class="svg-muted">0.4</text>
-<text x="2" y="39" font-size="12" class="svg-mono">Sub67</text>
-<text x="2" y="55" font-size="10" class="svg-muted">67/67 残差下降</text>
-<rect x="102" y="26" width="154.66" height="12" rx="2" class="native"/>
-<text x="261.66" y="36">0.366</text>
-<rect x="102" y="43" width="67.25" height="12" rx="2" class="accent"/>
-<text x="174.25" y="53" class="svg-accent">0.159</text>
-<text x="2" y="95" font-size="12" class="svg-mono">twohop30</text>
-<text x="2" y="111" font-size="10" class="svg-muted">30/30 残差下降</text>
-<rect x="102" y="82" width="173.79" height="12" rx="2" class="native"/>
-<text x="280.79" y="92">0.412</text>
-<rect x="102" y="99" width="93.35" height="12" rx="2" class="accent"/>
-<text x="200.35" y="109" class="svg-accent">0.221</text>
-      </svg>
-        <p class="legend"><span>原生 p2</span><span class="green">h + lbs Jumper</span></p>
-        <p class="chart-note">相对 p2，残差逐题下降：<strong>Sub67 67/67</strong>，域外 <strong>twohop30 30/30</strong>。100% 指下降的样本比例，不是把残差降到零。</p>
-      </div>
-      <noscript><p class="chart-note">独立残差校验：Sub67 67/67 和域外 twohop30 30/30 逐题下降。</p></noscript>
-      <figcaption><strong>来源：</strong>Exp U。1,032,192 个参数；A100 上单个 Jumper 拟合 <strong>0.97 s</strong>（不含状态提取），48 条提示词的跳跃算子 <strong>0.53 ms</strong>（不含原生循环与读出）。</figcaption>
-    </figure>
-    <p class="prose">域外样本的残差也能下降，但标量阻尼就可能做到这一点；几何变好不能说明模型跨域学会了更好的答案。下一步应把标量阻尼设为对照，再做多域自蒸馏，同时验证残差和读出质量。当前仓库交付的是零训练的缓存改造；Jumper 仍是研究原型。</p>
   </section>
 
   <footer aria-labelledby="refs-title">
